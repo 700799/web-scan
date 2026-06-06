@@ -130,6 +130,49 @@ h4 { font-size: 14px; }
 .panel-head h2, .panel-head h3 { margin-bottom: 4px; }
 .panel-head p { margin: 0; font-size: 13px; }
 .panel-head-meta { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* === Drawer (details/summary) === */
+.panel.drawer {
+  padding: 0;
+}
+details.panel.drawer > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 22px 24px;
+  user-select: none;
+  transition: background 0.15s ease;
+}
+details.panel.drawer > summary:hover {
+  background: rgba(0, 212, 170, 0.05);
+}
+details.panel.drawer > summary::after {
+  content: '▾';
+  float: right;
+  font-size: 18px;
+  color: var(--accent);
+  transition: transform 0.2s ease;
+}
+details.panel.drawer[open] > summary::after {
+  transform: rotate(180deg);
+}
+details.panel.drawer > summary::-webkit-details-marker {
+  display: none;
+}
+details.panel.drawer > :not(summary) {
+  padding: 0 24px 22px 24px;
+  animation: slideDown 0.2s ease-out;
+}
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .badge {
   background: var(--accent-glow);
   color: var(--accent);
