@@ -258,6 +258,9 @@
       P.renderMobileCompat(target);
     }
 
+    // Mobile vs Desktop delta — pure render off already-fetched PSI strategies.
+    SS.deviceDelta?.render(target);
+
     // Detailed blockers
     if (P && target.blockers?.length) {
       P.renderBlockers(target.blockers);
