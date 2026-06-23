@@ -1456,3 +1456,45 @@ textarea { font-family: var(--mono); font-size: 12.5px; resize: vertical; }
   flex-shrink: 0;
 }
 .device-delta-title { color: var(--text); }
+
+/* ── AI / agentic readiness panel ────────────────────────── */
+.ai-section { margin-bottom: 18px; }
+.ai-section:last-of-type { margin-bottom: 6px; }
+.ai-section h4 {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.ai-mcp-list { list-style: none; margin: 0; padding: 0; }
+.ai-mcp-list > li { padding: 6px 0; font-size: 13px; color: var(--text); }
+.ai-mcp-endpoints { list-style: none; margin: 4px 0 0 16px; padding: 0; }
+.ai-mcp-endpoints li { font-size: 12px; padding: 2px 0; }
+.ai-mcp-endpoints code {
+  font-family: var(--mono);
+  font-size: 11px;
+  background: var(--bg);
+  padding: 1px 6px;
+  border-radius: 3px;
+  color: var(--accent);
+  word-break: break-all;
+}
+.ai-schema-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-schema-chip {
+  background: var(--accent-glow);
+  color: var(--accent);
+  border: 1px solid var(--accent-dim);
+  border-radius: 14px;
+  padding: 3px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-family: var(--mono);
+}
+.ai-disclaimer { margin-top: 10px; }
+
+/* Score badge color tiers (also used by AI readiness, security, etc.) */
+.badge.good { background: rgba(0, 212, 170, 0.18); color: var(--accent); }
+.badge.warn { background: rgba(255, 181, 71, 0.18); color: var(--warn); }
+.badge.bad  { background: rgba(255, 91, 107, 0.18); color: var(--danger); }

@@ -261,6 +261,9 @@
     // Mobile vs Desktop delta — pure render off already-fetched PSI strategies.
     SS.deviceDelta?.render(target);
 
+    // AI / agentic crawler readiness — robots/llms.txt/MCP/schema, score badge.
+    SS.aiReadiness?.render(target.aiReadiness, document.getElementById('ai-readiness-content'));
+
     // Detailed blockers
     if (P && target.blockers?.length) {
       P.renderBlockers(target.blockers);

@@ -936,6 +936,25 @@
       offpage.score * WEIGHTS.offpage
     );
 
+    // AI / agentic readiness — peer signal, not blended into composite
+    // (preserves history trend lines; bot allowlists flip too often to be
+    // a stable headline component). Skipped silently if the module isn't
+    // loaded so analyzer.js remains usable standalone.
+    let aiReadiness = null;
+    if (global.SERPSCOPE?.aiReadiness) {
+      try {
+        aiReadiness = await global.SERPSCOPE.aiReadiness.analyze({
+          robotsText: robotsProbe.text || '',
+          origin,
+          probe: (u) => probeHead(u, proxyKey),
+          signals,
+          sitemapFound,
+        });
+      } catch (e) {
+        onProgress({ phase: 'ai', msg: '   AI readiness analysis failed: ' + e.message });
+      }
+    }
+
     return {
       url,
       host: signals.host,
@@ -945,6 +964,7 @@
       lighthouse,
       blockers,
       moz,
+      aiReadiness,
       extras: { robotsTxt: robotsProbe.ok, sitemap: sitemapFound },
       categories: { onpage, technical, content, offpage },
       composite: finalComposite,
@@ -1167,6 +1187,14 @@
       if (s.wordpress.hasComments) {
         push('P3', 'WordPress', 'Optimize comments for SEO', 'WordPress comments detected — moderate spam, enable structured data for comments, and ensure comment content doesn\'t leak private info.', 'Enable comment moderation, add schema.org/Comment markup, configure gravatar caching, and consider disabling on non-blog pages.', ['Enable comment moderation in Settings', 'Consider Comment Author Name Relay in SEO plugin', 'Disable comments on non-blog pages'], '2 hrs', 40);
       }
+    }
+
+    // AI / agentic readiness — append cleanly via the dedicated module so
+    // the schema (priority/category/title/...) stays consistent with the
+    // rest of the action plan.
+    if (audit.aiReadiness && global.SERPSCOPE?.aiReadiness) {
+      const aiActions = global.SERPSCOPE.aiReadiness.generateActions(audit.aiReadiness);
+      aiActions.forEach((x) => a.push(x));
     }
 
     // Sort by composite priority value

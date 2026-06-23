@@ -378,6 +378,20 @@
       <div class="audit-grid" id="offpage-grid"></div>
     </div>
 
+    <!-- AI / Agentic crawler readiness -->
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h3>AI Crawler Readiness</h3>
+          <span class="muted small">Per-bot robots.txt rules · /llms.txt · /.well-known/mcp.json · LLM-friendly schema</span>
+        </div>
+        <div class="panel-head-meta">
+          <span class="badge" id="ai-readiness-score">—</span>
+        </div>
+      </div>
+      <div id="ai-readiness-content"></div>
+    </div>
+
     <!-- Accessibility & Best Practices -->
     <div class="panel">
       <div class="panel-head"><h3>Accessibility &amp; Best Practices</h3><span class="muted small">Labels, ARIA, heading order, link safety, CSP, SRI, resource hints, PWA</span></div>
@@ -632,6 +646,7 @@
 <script src="assets/js/renderer.js"></script>
 <script src="assets/js/perf-renderer.js"></script>
 <script src="assets/js/device-delta.js"></script>
+<script src="assets/js/ai-readiness.js"></script>
 <script src="assets/js/email.js"></script>
 <script src="assets/js/scheduler.js"></script>
 <script src="assets/js/app.js"></script>
