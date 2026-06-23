@@ -219,6 +219,10 @@
       </button>
       <button class="btn small" id="btn-export-csv">Export CSV</button>
       <button class="btn small" id="btn-print">Print / PDF</button>
+      <button class="btn small" id="btn-security">
+        <svg viewBox="0 0 24 24" width="14" height="14"><path d="M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6l8-4z" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></svg>
+        Security Audit
+      </button>
       <button class="btn small primary" id="btn-email">
         <svg viewBox="0 0 24 24" width="14" height="14"><path d="M4 6h16v12H4z M4 6l8 7 8-7" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></svg>
         Email Report
@@ -636,6 +640,22 @@
 <!-- Toast -->
 <div class="toast" id="toast" hidden></div>
 
+<!-- Security audit drawer (slide-in panel) -->
+<div id="drawer-backdrop" hidden></div>
+<aside id="drawer" hidden aria-hidden="true" tabindex="-1" role="dialog" aria-labelledby="drawer-title">
+  <header class="drawer-head">
+    <div class="drawer-head-text">
+      <h2 id="drawer-title">Security Audit</h2>
+      <span id="drawer-meta" class="muted small"></span>
+    </div>
+    <div class="drawer-head-actions">
+      <button class="btn small primary" id="drawer-action" hidden>Run scan</button>
+      <button class="drawer-close" id="drawer-close" aria-label="Close drawer">&times;</button>
+    </div>
+  </header>
+  <div id="drawer-body" class="drawer-body"></div>
+</aside>
+
 <script src="assets/js/analyzer.js"></script>
 <script src="assets/js/lighthouse.js"></script>
 <script src="assets/js/blockers.js"></script>
@@ -647,6 +667,8 @@
 <script src="assets/js/perf-renderer.js"></script>
 <script src="assets/js/device-delta.js"></script>
 <script src="assets/js/ai-readiness.js"></script>
+<script src="assets/js/drawer.js"></script>
+<script src="assets/js/security.js"></script>
 <script src="assets/js/email.js"></script>
 <script src="assets/js/scheduler.js"></script>
 <script src="assets/js/app.js"></script>
