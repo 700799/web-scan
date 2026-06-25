@@ -170,6 +170,75 @@
     };
   }
 
+  // Fetch *response headers* via header-aware proxy endpoints. Different
+  // proxies expose headers differently — allorigins ships them inside a JSON
+  // envelope at /get, codetabs has a dedicated /headers endpoint, corsproxy
+  // passes them through directly. Returns { ok, status, headers: Map, via }.
+  // headers keys are lowercased.
+  async function fetchHeaders(url, proxyKey = 'allorigins') {
+    const order = orderedChain(proxyKey);
+    const attempts = [];
+    for (const key of order) {
+      const started = performance.now();
+      try {
+        if (key === 'allorigins') {
+          const u = `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`;
+          const r = await fetchWithTimeout(u, {}, 12000);
+          const ms = performance.now() - started;
+          if (!r.ok) { attempts.push({ proxy: 'allorigins.win', status: r.status, ms }); continue; }
+          const j = await r.json();
+          const status = j?.status?.http_code || 0;
+          // allorigins surfaces response headers as a `Object` map under
+          // `status.response_headers` for /get when available.
+          const raw = j?.status?.response_headers || {};
+          const headers = new Map();
+          Object.keys(raw).forEach((k) => headers.set(k.toLowerCase(), String(raw[k])));
+          attempts.push({ proxy: 'allorigins.win', status, ms, ok: true, headerCount: headers.size });
+          return { ok: status >= 200 && status < 600, status, headers, via: 'allorigins.win', attempts };
+        }
+        if (key === 'codetabs') {
+          const u = `https://api.codetabs.com/v1/headers/?domain=${encodeURIComponent(url)}`;
+          const r = await fetchWithTimeout(u, {}, 12000);
+          const ms = performance.now() - started;
+          if (!r.ok) { attempts.push({ proxy: 'codetabs.com', status: r.status, ms }); continue; }
+          // codetabs returns an array of {name,value} entries.
+          const j = await r.json();
+          const headers = new Map();
+          let status = 0;
+          if (Array.isArray(j)) {
+            j.forEach((h) => {
+              if (!h || !h.name) return;
+              const name = h.name.toLowerCase();
+              if (name === 'status') { status = parseInt(h.value, 10) || 0; return; }
+              if (name.startsWith('http/')) {
+                const m = String(h.value || h.name).match(/\s(\d{3})\s/);
+                if (m) status = parseInt(m[1], 10);
+                return;
+              }
+              headers.set(name, String(h.value));
+            });
+          }
+          attempts.push({ proxy: 'codetabs.com', status, ms, ok: true, headerCount: headers.size });
+          return { ok: status >= 200 && status < 600, status, headers, via: 'codetabs.com', attempts };
+        }
+        if (key === 'corsproxy') {
+          // corsproxy passes upstream response headers through; raw fetch.
+          const u = `https://corsproxy.io/?${encodeURIComponent(url)}`;
+          const r = await fetchWithTimeout(u, { method: 'GET' }, 12000);
+          const ms = performance.now() - started;
+          const headers = new Map();
+          r.headers.forEach((v, k) => headers.set(k.toLowerCase(), v));
+          attempts.push({ proxy: 'corsproxy.io', status: r.status, ms, ok: r.ok, headerCount: headers.size });
+          return { ok: r.ok, status: r.status, headers, via: 'corsproxy.io', attempts };
+        }
+      } catch (e) {
+        attempts.push({ proxy: key, status: 0, ms: performance.now() - started, error: e?.message || String(e) });
+        continue;
+      }
+    }
+    return { ok: false, status: 0, headers: new Map(), via: null, attempts };
+  }
+
   // ── HTML parsing ────────────────────────────────────────────
   function parseHtml(html) {
     const parser = new DOMParser();
@@ -936,6 +1005,25 @@
       offpage.score * WEIGHTS.offpage
     );
 
+    // AI / agentic readiness — peer signal, not blended into composite
+    // (preserves history trend lines; bot allowlists flip too often to be
+    // a stable headline component). Skipped silently if the module isn't
+    // loaded so analyzer.js remains usable standalone.
+    let aiReadiness = null;
+    if (global.SERPSCOPE?.aiReadiness) {
+      try {
+        aiReadiness = await global.SERPSCOPE.aiReadiness.analyze({
+          robotsText: robotsProbe.text || '',
+          origin,
+          probe: (u) => probeHead(u, proxyKey),
+          signals,
+          sitemapFound,
+        });
+      } catch (e) {
+        onProgress({ phase: 'ai', msg: '   AI readiness analysis failed: ' + e.message });
+      }
+    }
+
     return {
       url,
       host: signals.host,
@@ -945,10 +1033,16 @@
       lighthouse,
       blockers,
       moz,
+      aiReadiness,
       extras: { robotsTxt: robotsProbe.ok, sitemap: sitemapFound },
       categories: { onpage, technical, content, offpage },
       composite: finalComposite,
       grade: gradeOf(finalComposite),
+      // Full HTML body — in-memory only; security.js re-parses for plugin
+      // version extraction + SRI checks. `app.js#stripForStorage` drops
+      // this before IndexedDB / localStorage persistence so we don't bloat
+      // history. Marked with a leading underscore as a "private" hint.
+      _rawHtml: page.html,
     };
   }
 
@@ -1169,6 +1263,14 @@
       }
     }
 
+    // AI / agentic readiness — append cleanly via the dedicated module so
+    // the schema (priority/category/title/...) stays consistent with the
+    // rest of the action plan.
+    if (audit.aiReadiness && global.SERPSCOPE?.aiReadiness) {
+      const aiActions = global.SERPSCOPE.aiReadiness.generateActions(audit.aiReadiness);
+      aiActions.forEach((x) => a.push(x));
+    }
+
     // Sort by composite priority value
     const order = { P0: 0, P1: 1, P2: 2, P3: 3 };
     a.sort((x, y) => order[x.priority] - order[y.priority] || y.impact - x.impact);
@@ -1367,5 +1469,6 @@
     // share the resilient multi-proxy fetch chain.
     _probe: probeHead,
     _fetchPage: fetchPage,
+    _fetchHeaders: fetchHeaders,
   };
 })(window);

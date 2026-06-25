@@ -23,6 +23,7 @@
     comps: [],
     actions: [],
     site: null,
+    security: null, // per-audit security scan result (cleared on each new audit)
     running: false,
   };
 
@@ -180,6 +181,7 @@
     state.comps = comps;
     state.actions = actions;
     state.site = null;
+    state.security = null; // drop the previous run's security scan
 
     // Full-site crawl: discover every page (sitemap-first, then internal
     // links) and audit each so the analysis covers the whole property.
@@ -230,9 +232,10 @@
   }
 
   function stripForStorage(audit) {
-    // Drop big body text from storage
+    // Drop big body text + the in-memory raw HTML cache from storage
     const a = JSON.parse(JSON.stringify(audit));
     if (a.signals) a.signals.bodyText = (a.signals.bodyText || '').slice(0, 400);
+    delete a._rawHtml;
     return a;
   }
 
@@ -257,6 +260,12 @@
       // No Lighthouse data — still render mobile compat from client signals
       P.renderMobileCompat(target);
     }
+
+    // Mobile vs Desktop delta — pure render off already-fetched PSI strategies.
+    SS.deviceDelta?.render(target);
+
+    // AI / agentic crawler readiness — robots/llms.txt/MCP/schema, score badge.
+    SS.aiReadiness?.render(target.aiReadiness, document.getElementById('ai-readiness-content'));
 
     // Detailed blockers
     if (P && target.blockers?.length) {
@@ -304,6 +313,7 @@
     state.comps = audit._comps || [];
     state.actions = A.generateActions(audit);
     state.site = null; // historical snapshots don't carry crawl data
+    state.security = null;
     switchView('dashboard');
     renderReport();
     document.getElementById('report').hidden = false;
@@ -391,6 +401,49 @@
     a.href = url; a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     URL.revokeObjectURL(url);
+  }
+
+  // ── Security drawer ────────────────────────────────────────
+  function openSecurityDrawer() {
+    if (!state.target) { toast('Run an audit first', 'err'); return; }
+    if (!SS.drawer || !SS.security) { toast('Security module unavailable', 'err'); return; }
+    SS.drawer.open('security', { target: state.target });
+  }
+
+  async function onSecurityDrawerOpen({ target }) {
+    SS.drawer.setHeader({ title: 'Security Audit', meta: target.host });
+    const body = SS.drawer.getBody();
+    const actionBtn = document.getElementById('drawer-action');
+
+    // 1) Render the passive fingerprint instantly so the drawer is never empty.
+    SS.security.render(target, state.security, body);
+
+    // 2) Wire the "Run scan" / "Re-scan" button.
+    const renderActionState = (label, disabled = false) => {
+      if (!actionBtn) return;
+      actionBtn.hidden = false;
+      actionBtn.textContent = label;
+      actionBtn.disabled = disabled;
+    };
+    renderActionState(state.security ? 'Re-scan' : 'Run scan');
+
+    actionBtn.onclick = async () => {
+      renderActionState('Scanning…', true);
+      const proxyKey = document.getElementById('cors-proxy').value;
+      try {
+        const result = await SS.security.scan(target, { proxy: proxyKey }, (p) => {
+          if (p?.msg) SS.drawer.setHeader({ title: 'Security Audit', meta: `${target.host} · ${p.msg}` });
+        });
+        state.security = result;
+        SS.security.render(target, result, body);
+        SS.drawer.setHeader({ title: 'Security Audit', meta: target.host });
+        renderActionState('Re-scan');
+        toast(`Security scan complete · ${result.headers.findings.length + result.paths.length} findings`);
+      } catch (e) {
+        renderActionState('Run scan');
+        toast('Security scan failed: ' + e.message, 'err');
+      }
+    };
   }
 
   // ── Email modal ────────────────────────────────────────────
@@ -510,7 +563,13 @@
     document.getElementById('btn-export-json').addEventListener('click', exportJSON);
     document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
     document.getElementById('btn-print').addEventListener('click', () => window.print());
+    document.getElementById('btn-security').addEventListener('click', openSecurityDrawer);
     document.getElementById('btn-email').addEventListener('click', openEmailModal);
+
+    // Register the security drawer handler once.
+    if (SS.drawer && SS.security) {
+      SS.drawer.register('security', onSecurityDrawerOpen);
+    }
 
     // Email modal
     document.getElementById('email-close').addEventListener('click', () => { document.getElementById('email-modal').hidden = true; });
