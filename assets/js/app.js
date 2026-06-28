@@ -132,6 +132,7 @@
     const targets = [{ url: targetUrl, label: 'target' }, ...compUrls.map((u) => ({ url: u, label: 'competitor' }))];
     const total = targets.length;
     const results = [];
+    let targetError = null;
 
     for (let i = 0; i < targets.length; i++) {
       const t = targets[i];
@@ -147,8 +148,12 @@
         results.push(audit);
         progress(base + (90 / total), `   ✓ ${t.url} scored ${audit.composite} (${audit.grade})`, 'done');
       } catch (e) {
-        progress(base + (90 / total), `   ✕ ${t.url} failed: ${e.message}`, 'fail');
-        // Push a stub
+        // Prefer the classifier's friendly summary over the raw chain trace.
+        const headline = e.friendly || e.message;
+        progress(base + (90 / total), `   ✕ ${t.url} failed: ${headline}`, 'fail');
+        if (e.hint) progress(base + (90 / total), `     ↳ ${e.hint}`, 'warn');
+        if (e.attemptsDetail) progress(base + (90 / total), `     ↳ proxy attempts: ${e.attemptsDetail}`, 'busy');
+        if (t.label === 'target') targetError = e;
         results.push(null);
       }
     }
@@ -159,7 +164,10 @@
       setStatus('err', 'Target failed');
       document.getElementById('run-audit').disabled = false;
       state.running = false;
-      toast('Target audit failed — try a different CORS proxy in Advanced.', 'err');
+      const msg = targetError?.friendly
+        ? `${targetError.friendly}${targetError.hint ? ' — ' + targetError.hint : ''}`
+        : 'Target audit failed — try a different CORS proxy in Advanced.';
+      toast(msg, 'err');
       return;
     }
     const comps = results.slice(1).filter(Boolean);

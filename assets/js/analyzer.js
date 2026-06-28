@@ -84,6 +84,61 @@
     return false;
   }
 
+  // Inspect a failed proxy-chain attempt list and label what almost
+  // certainly went wrong, so callers can show a useful message instead
+  // of the raw chain trace. Returns `{ code, friendly, hint }`.
+  //
+  // Patterns recognized:
+  //   • WAF_BLOCK  — ≥1 attempt returned 403/429/451/520-525 AND ≥2 of the
+  //                  attempts look like upstream-block signals (incl. the
+  //                  400 that codetabs returns when the upstream is
+  //                  non-200). This is the Cloudflare-style block.
+  //   • ALL_TIMEOUT — every attempt aborted with no HTTP status (the site
+  //                   is too slow or silently dropping these proxies).
+  //   • PROXY_DOWN  — every attempt returned 5xx (the proxies themselves
+  //                   are misbehaving, not the upstream).
+  //   • CHAIN_FAILED — anything else (mixed failure modes).
+  function classifyProxyFailure(attempts) {
+    if (!attempts || !attempts.length) {
+      return { code: 'CHAIN_FAILED', friendly: 'No proxies were tried.', hint: 'Open Advanced Options and pick a CORS proxy.' };
+    }
+    const statuses = attempts.map((a) => a.status || 0);
+    const errors = attempts.map((a) => String(a.error || '').toLowerCase());
+
+    const isBlockStatus = (s) => s === 403 || s === 429 || s === 451 || (s >= 520 && s <= 525);
+    const isBlockLike   = (s) => s === 400 || isBlockStatus(s); // codetabs 400 = upstream non-200
+    const isTimeout     = (s, e) => s === 0 && /abort|timeout|timed/.test(e);
+
+    if (statuses.some(isBlockStatus) && statuses.filter(isBlockLike).length >= 2) {
+      return {
+        code: 'WAF_BLOCK',
+        friendly: 'Site appears to block automated fetchers (likely Cloudflare or another WAF).',
+        hint:
+          'The free CORS proxies use shared datacenter IPs that the site’s edge denies. ' +
+          'Try a different (less-protected) target, or run a self-hosted CORS proxy from your own IP.',
+      };
+    }
+    if (statuses.every((s, i) => isTimeout(s, errors[i]))) {
+      return {
+        code: 'ALL_TIMEOUT',
+        friendly: 'All CORS proxies timed out before the site responded.',
+        hint: 'The site may be unusually slow or blocking these specific proxies. Try again in a minute, or switch proxy in Advanced Options.',
+      };
+    }
+    if (statuses.every((s) => s >= 500 && s < 600)) {
+      return {
+        code: 'PROXY_DOWN',
+        friendly: 'The free CORS proxies appear to be unavailable right now.',
+        hint: 'Try the audit again in a minute, or switch CORS proxy in Advanced Options.',
+      };
+    }
+    return {
+      code: 'CHAIN_FAILED',
+      friendly: 'All CORS proxies failed to fetch the page.',
+      hint: 'Try a different CORS proxy in Advanced Options, or audit a different URL on the same site.',
+    };
+  }
+
   // Try the proxies in `chain` until one returns a 2xx with a body
   // ≥ minBytes. If only smaller bodies come back, return the largest.
   async function fetchThroughChain(url, chain, opts = {}) {
@@ -144,9 +199,13 @@
     });
     if (!res.ok) {
       const detail = res.attempts.map((a) => `${a.proxy}:${a.status || a.error}`).join(' → ');
-      const msg = `All proxies failed for ${url} (${detail})`;
-      const err = new Error(msg);
+      const cls = classifyProxyFailure(res.attempts);
+      const err = new Error(`${cls.friendly} (tried ${res.attempts.length}: ${detail})`);
+      err.code = cls.code;
+      err.friendly = cls.friendly;
+      err.hint = cls.hint;
       err.attempts = res.attempts;
+      err.attemptsDetail = detail;
       throw err;
     }
     return {
@@ -1470,5 +1529,6 @@
     _probe: probeHead,
     _fetchPage: fetchPage,
     _fetchHeaders: fetchHeaders,
+    _classifyProxyFailure: classifyProxyFailure,
   };
 })(window);
