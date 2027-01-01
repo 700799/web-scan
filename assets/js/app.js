@@ -9,6 +9,7 @@
 
   const SS = global.SERPSCOPE;
   const A = SS.analyzer;
+  const CK = SS.checks;
   const R = SS.renderer;
   const C = SS.competitors;
   const CR = SS.crawler;
@@ -167,7 +168,7 @@
     const skipped = [];
     for (let i = 0; i < compUrls.length; i++) {
       try {
-        comps.push(await auditOne(compUrls[i], i + 1, { aiReadiness: false }));
+        comps.push(await auditOne(compUrls[i], i + 1, { main: false }));
       } catch (e) {
         skipped.push({ url: compUrls[i], reason: e.friendly || e.message });
         progress(2 + ((i + 2) / total) * 90, `   ✕ ${compUrls[i]} skipped: ${e.friendly || e.message}`, 'fail');
@@ -175,7 +176,7 @@
     }
 
     progress(95, 'Generating action plan', 'busy');
-    const actions = A.generateActions(target);
+    const actions = CK.todos(target);
     target._actions = actions; // so history snapshot stores action counts
 
     // Batch Moz for competitors (cached by host, 7-day TTL)
@@ -183,7 +184,7 @@
       progress(96, 'Fetching competitor Domain Authority', 'busy');
       try {
         const compMoz = await SS.moz.batchLookup(comps.map((c) => c.url), { rich: false });
-        comps.forEach((c, i) => { if (compMoz[i]) c.moz = compMoz[i]; });
+        comps.forEach((c, i) => { if (compMoz[i]) { c.moz = compMoz[i]; Object.assign(c, CK.grade(c)); } });
       } catch (e) {
         progress(97, '   Moz batch failed: ' + e.message, 'warn');
       }
@@ -260,10 +261,10 @@
   }
 
   function stripForStorage(audit) {
-    // Drop big body text + the in-memory raw HTML cache from storage
+    // Drop what's only needed while the report is open
     const a = JSON.parse(JSON.stringify(audit));
-    if (a.signals) a.signals.bodyText = (a.signals.bodyText || '').slice(0, 400);
     delete a._rawHtml;
+    delete a.signals.internalLinks;
     return a;
   }
 
@@ -271,6 +272,7 @@
     const { target, comps, actions } = state;
     const rank = R.rankOf(target, comps);
     R.renderHero(target, rank, actions);
+    R.renderIndexVerdict(target);
     R.renderScorecards(target);
     R.renderCompetitorChart(target, comps, 'radar');
     R.renderRankTable(target, comps);
@@ -303,18 +305,10 @@
       P.renderBlockers([]);
     }
 
-    const groups = A.buildAuditItems(target);
-    R.renderAuditGrid('onpage-grid', groups.onpage);
-    R.renderAuditGrid('tech-grid', groups.technical);
-    R.renderAuditGrid('content-grid', groups.content);
-    R.renderAuditGrid('offpage-grid', groups.offpage);
-    R.renderAuditGrid('a11y-grid', groups.a11y);
-    if (groups.wordpress && groups.wordpress.length > 0) {
-      R.renderAuditGrid('wordpress-grid', groups.wordpress);
-      document.getElementById('wordpress-section')?.removeAttribute('hidden');
-    } else {
-      document.getElementById('wordpress-section')?.setAttribute('hidden', '');
-    }
+    const checks = CK.run(target);
+    const grids = { onpage: 'onpage-grid', technical: 'tech-grid', content: 'content-grid', offpage: 'offpage-grid', a11y: 'a11y-grid', wordpress: 'wordpress-grid' };
+    Object.entries(grids).forEach(([category, id]) => R.renderAuditGrid(id, checks.filter((c) => c.category === category)));
+    document.getElementById('wordpress-section').hidden = !target.signals.wordpress.isWordPress;
     R.renderActions(actions);
 
     // Whole-site crawl (only present after a full-site audit)
@@ -341,12 +335,13 @@
   }
 
   // Load a historical audit snapshot into the dashboard view.
-  function loadAudit(audit) {
-    if (!audit) return;
+  function loadAudit(saved) {
+    if (!saved) return;
+    const audit = CK.upgrade(saved);
     state.target = audit;
-    state.comps = audit._comps || [];
+    state.comps = [];
     state.skipped = [];
-    state.actions = A.generateActions(audit);
+    state.actions = CK.todos(audit);
     state.site = null; // historical snapshots don't carry crawl data
     state.security = null;
     switchView('dashboard');
@@ -362,8 +357,8 @@
       if (!raw) return;
       const r = JSON.parse(raw);
       if (!r?.target) return;
-      state.target = r.target;
-      state.comps = r.comps || [];
+      state.target = CK.upgrade(r.target);
+      state.comps = (r.comps || []).map(CK.upgrade);
       state.actions = r.actions || [];
       R.renderLastRunMeta(r.target);
       // Don't auto-render the report on load; just show metadata.
@@ -414,19 +409,19 @@
     if (!state.target) return;
     const rows = [['Domain', 'Composite', 'Grade', 'On-Page', 'Technical', 'Content', 'Off-Page']];
     [state.target, ...state.comps].forEach((s) => {
-      rows.push([s.host, s.composite, s.grade,
-        s.categories.onpage.score, s.categories.technical.score,
-        s.categories.content.score, s.categories.offpage.score]);
+      rows.push([s.host, s.composite, s.grade, ...Object.keys(CK.WEIGHTS).map((k) => s.categories[k].score ?? 'not measured')]);
     });
     rows.push([]);
-    rows.push(['Priority', 'Category', 'Title', 'Fix', 'Effort', 'Impact']);
-    state.actions.forEach((a) => rows.push([a.priority, a.category, a.title, a.fix, a.effort, a.impact]));
+    rows.push(['Priority', 'Category', 'Title', 'Problem', 'Fix', 'Effort', 'Impact']);
+    state.actions.forEach((a) => rows.push([a.priority, a.category, a.title, a.problem, a.fix, a.effort, a.impact]));
     const csv = rows.map((r) => r.map(csvCell).join(',')).join('\n');
     downloadBlob(csv, `serpscope-${state.target.host}-${Date.now()}.csv`, 'text/csv');
   }
 
   function csvCell(v) {
-    const s = String(v ?? '');
+    let s = String(v ?? '');
+    // A page's own text can start like a formula, which a spreadsheet would run.
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
     if (/[,"\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
     return s;
   }

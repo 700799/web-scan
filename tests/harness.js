@@ -54,6 +54,7 @@ function createWorld(sites = {}) {
     visit(url, relay) {
       world.log.push({ relay, url, at: Date.now() });
       let current = url;
+      const redirects = [];
       for (let hop = 0; hop < 10; hop++) {
         const u = new URL(current);
         const site = world.sites[u.origin];
@@ -61,8 +62,8 @@ function createWorld(sites = {}) {
         let page = site[u.pathname + u.search] ?? site[u.pathname] ?? site['*'] ?? { status: 404, body: '<h1>Not found</h1>' };
         if (typeof page === 'function') page = page(u);
         if (typeof page === 'string') page = { body: page };
-        if (page.redirect) { current = new URL(page.redirect, current).href; continue; }
-        return { status: page.status || 200, type: page.type || 'text/html; charset=utf-8', body: page.body ?? '', headers: page.headers || {}, url: current };
+        if (page.redirect) { redirects.push(page.redirect); current = new URL(page.redirect, current).href; continue; }
+        return { status: page.status || 200, type: page.type || 'text/html; charset=utf-8', body: page.body ?? '', headers: page.headers || {}, url: current, redirects };
       }
       return { error: { code: 'ERR_TOO_MANY_REDIRECTS' } };
     },
@@ -104,8 +105,8 @@ function answer(world, base, req, res) {
       if (r.error) return send(400, '');
       // The service's documentation describes one object per redirect hop, keyed
       // by header name. Lists of { name, value } have been seen too.
-      const pairs = [[`HTTP/2 ${r.status}`, ''], ['content-type', r.type], ...Object.entries(r.headers)];
-      return json(200, world.headerShape === 'pairs' ? pairs.map(([name, value]) => ({ name, value })) : [{ 'HTTP/2 301': '', location: '/' }, Object.fromEntries(pairs)]);
+      const hops = [...r.redirects.map((to) => [['HTTP/2 301', ''], ['location', to]]), [[`HTTP/2 ${r.status}`, ''], ['content-type', r.type], ...Object.entries(r.headers)]];
+      return json(200, world.headerShape === 'pairs' ? hops.flat().map(([name, value]) => ({ name, value })) : hops.map(Object.fromEntries));
     }
     const r = world.visit(tail('quest='), 'codetabs');
     return r.error || !ok(r) ? send(400, '') : send(200, r.body, { 'content-type': r.type });
@@ -173,10 +174,10 @@ async function openApp(world, { storage = null, viewport = { width: 1280, height
     text: (selector) => page.evaluate((s) => { const e = document.querySelector(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; }, selector),
     /* Audit a page straight through the engine and hand back the raw result. */
     analyze: (url, opts = {}) => page.evaluate(async ([u, o]) => {
-      const A = window.SERPSCOPE.analyzer;
-      const a = await A.auditSite(u, { usePsi: false, fetchMoz: false, ...o });
+      const { analyzer, checks } = window.SERPSCOPE;
+      const a = await analyzer.auditSite(u, { usePsi: false, fetchMoz: false, ...o });
       delete a._rawHtml;
-      return { ...a, todos: A.generateActions(a).map((x) => ({ priority: x.priority, title: x.title, problem: x.problem })) };
+      return { ...a, todos: (checks ? checks.todos(a) : analyzer.generateActions(a)).map((x) => ({ priority: x.priority, title: x.title, problem: x.problem })) };
     }, [url, opts]),
     /* Everything in the saved-audit database. Doesn't create it if nothing was saved. */
     history: () => page.evaluate(async () => {

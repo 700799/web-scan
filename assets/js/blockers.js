@@ -426,30 +426,6 @@
     return Array.from(map.values());
   }
 
-  // Heuristic blockers derived from client-side signals (analyzer.js).
-  function fromClientHeuristics(signals) {
-    const out = [];
-    if (signals.isHttps && signals.mixedContent > 0) {
-      out.push({
-        id: 'heuristic-mixed-content',
-        category: 'Best Practices',
-        severity: 'P0',
-        title: `${signals.mixedContent} mixed-content resources on HTTPS page`,
-        description: 'Insecure http:// resources loaded on an HTTPS page — browsers block them and HTTPS guarantees are voided.',
-        fix: 'Update all http:// asset URLs to https:// or protocol-relative; self-host any that don\'t support HTTPS.',
-        steps: ['grep for http:// in templates and CSS', 'Update to https:// where supported', 'Self-host stragglers'],
-        savings: { ms: 0, bytes: 0, scoreLoss: 0.1 },
-        elements: [],
-        device: 'both',
-        source: 'heuristic',
-      });
-    }
-    if (!signals.title || signals.titleLen < 30 || signals.titleLen > 65) {
-      // Already covered by Lighthouse SEO, but emit if PSI missing
-    }
-    return out;
-  }
-
   // Sort blockers by (severity asc, savings.ms desc, savings.bytes desc).
   function sortBlockers(list) {
     const order = { P0: 0, P1: 1, P2: 2, P3: 3 };
@@ -459,12 +435,10 @@
       (b.savings.bytes || 0) - (a.savings.bytes || 0));
   }
 
-  function enumerate(lhBundle, signals) {
+  function enumerate(lhBundle) {
     const mob = lhBundle?.mobile ? fromLighthouseStrategy(lhBundle.mobile, 'mobile') : [];
     const des = lhBundle?.desktop ? fromLighthouseStrategy(lhBundle.desktop, 'desktop') : [];
-    const merged = mergeAcrossDevices(mob, des);
-    const heur = signals ? fromClientHeuristics(signals) : [];
-    return sortBlockers(merged.concat(heur));
+    return sortBlockers(mergeAcrossDevices(mob, des));
   }
 
   global.SERPSCOPE = global.SERPSCOPE || {};

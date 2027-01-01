@@ -83,8 +83,7 @@ test('AI readiness checks the audited site, once', async () => {
   const elsewhere = app.world.requests().filter((u) => !/^https:\/\/(shop|rival)\.test\//.test(u));
   assert.deepEqual(elsewhere, [], 'only the sites being audited are contacted');
   assert.equal(app.world.requests('/llms.txt').length, 1);
-  const passes = await app.page.evaluate(() => [...document.querySelectorAll('#ai-readiness-content .audit-item.pass')].map((e) => e.textContent));
-  assert.ok(passes.some((t) => t.includes('/llms.txt')), 'the site\u2019s llms.txt is reported as present');
+  assert.match(await app.text('#ai-readiness-content'), /llms\.txt ?An optional summary[^✓✕]*? ?found/, 'the site’s llms.txt is reported as present');
 });
 
 test('a full site crawl ends in a report', async () => {

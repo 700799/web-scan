@@ -69,6 +69,7 @@
       timestamp: audit.timestamp || Date.now(),
       composite: audit.composite,
       grade: audit.grade,
+      scoring: audit.scoring, // what went into the score; see scoringChange()
       categories: {
         onpage: audit.categories.onpage.score,
         technical: audit.categories.technical.score,
@@ -123,7 +124,7 @@
         });
       }
     });
-    if (copy.signals?.bodyText) copy.signals.bodyText = copy.signals.bodyText.slice(0, 600);
+    if (copy.signals) delete copy.signals.internalLinks; // only the crawl needs these
     return copy;
   }
 
@@ -229,26 +230,21 @@
     return Array.from(byHost.values()).sort((a, b) => b.lastRun - a.lastRun);
   }
 
-  // ── Trend computation ──────────────────────────────────────
-  // Returns a normalized trend object suitable for rendering a
-  // sparkline or delta indicator.
-  async function buildTrend(host, currentScore = null) {
-    const runs = await listByHost(host, 20);
-    if (!runs.length) return { runs: [], delta: null };
-    const sorted = runs.sort((a, b) => a.timestamp - b.timestamp);
-    const series = sorted.map((r) => ({
-      t: r.timestamp,
-      composite: r.composite,
-      onpage: r.categories?.onpage,
-      technical: r.categories?.technical,
-      content: r.categories?.content,
-      offpage: r.categories?.offpage,
-    }));
-    const last = series[series.length - 1];
-    const prev = series.length > 1 ? series[series.length - 2] : null;
-    const delta = (currentScore != null && prev) ? currentScore - prev.composite : (prev ? last.composite - prev.composite : null);
-    return { runs: series, delta, lastRun: last.t };
+  // ── Trends ─────────────────────────────────────────────────
+  // Two scores only compare fairly when the same things went into them. Says
+  // what's different about the later one, or '' if nothing is.
+  function scoringChange(earlier, later) {
+    const [v1, ...had] = (earlier || '').split('+');
+    const [v2, ...has] = (later || '').split('+');
+    if (v1 !== v2) return 'Scoring updated';
+    const only = (list, other) => list.filter((k) => !other.includes(k)).map((k) => ({ speed: 'speed', offpage: 'links from other sites' }[k])).join(' and ');
+    const added = only(has, had), dropped = only(had, has);
+    return [added && `Now includes ${added}`, dropped && `Without ${dropped}, which couldn’t be measured`].filter(Boolean).join('. ');
   }
+
+  const byTime = (runs) => runs.sort((a, b) => a.timestamp - b.timestamp);
+  const scoredLike = (runs, scoring) => runs.filter((r) => !scoringChange(r.scoring, scoring));
+  const changeIn = (values) => (values.length > 1 ? values[values.length - 1] - values[values.length - 2] : null);
 
   // ── Rendering helpers ─────────────────────────────────────
   function sparklineSVG(values, opts = {}) {
@@ -257,6 +253,7 @@
     const stroke = opts.stroke || '#00d4aa';
     const fill = opts.fill || 'rgba(0, 212, 170, 0.15)';
     if (!values.length) return `<svg width="${w}" height="${h}"></svg>`;
+    if (values.length === 1) values = [values[0], values[0]]; // one audit is a level, not a slope
     const min = Math.min(0, ...values);
     const max = Math.max(100, ...values);
     const range = max - min || 1;
@@ -285,48 +282,39 @@
     return `<span class="trend-badge flat">─ 0</span>`;
   }
 
-  // Render the "trend" card that appears in the main report when a
-  // host has prior audits.
+  // The trend card in the report, from this site's saved audits.
   async function renderInlineTrend(target) {
     const root = document.getElementById('trend-card');
     if (!root) return;
-    const trend = await buildTrend(target.host, target.composite);
-    if (trend.runs.length < 2) {
-      root.innerHTML = `
-        <div class="trend-empty">
-          <span class="muted small">First audit of ${escape(target.host)} stored.</span>
-          <span class="muted small">Run again later to see trend lines for every signal.</span>
-        </div>`;
+    const all = byTime(await listByHost(target.host, 20));
+    const runs = scoredLike(all, target.scoring);
+    const others = all.length - runs.length;
+    const note = (text) => `<span class="muted small">${text}</span>`;
+    if (runs.length < 2) {
+      const change = all.map((r) => scoringChange(r.scoring, target.scoring)).filter(Boolean).pop();
+      root.innerHTML = `<div class="trend-empty">${change
+        ? note(`No trend yet. The last audit of ${escape(target.host)} was scored another way, so the two can’t be compared.`) + note(`What changed: ${change[0].toLowerCase()}${change.slice(1)}.`)
+        : note(`First audit of ${escape(target.host)} saved.`) + note('Run it again later to see what changed.')}</div>`;
       return;
     }
-    const series = trend.runs;
-    const composite = series.map((r) => r.composite);
-    const cats = {
-      onpage:    series.map((r) => r.onpage || 0),
-      technical: series.map((r) => r.technical || 0),
-      content:   series.map((r) => r.content || 0),
-      offpage:   series.map((r) => r.offpage || 0),
-    };
-    const first = series[0];
-    const last = series[series.length - 1];
-    const days = Math.max(1, Math.round((last.t - first.t) / 86400000));
+    const scores = runs.map((r) => r.composite);
+    const days = Math.max(1, Math.round((runs[runs.length - 1].timestamp - runs[0].timestamp) / 86400000));
+    const rows = [['On-Page', 'onpage', '#00d4aa'], ['Technical', 'technical', '#6aa1ff'], ['Content', 'content', '#b779ff'], ['Off-Page', 'offpage', '#ffb547']];
 
     root.innerHTML = `
       <div class="trend-grid">
         <div class="trend-main">
-          <div class="trend-label">${series.length} audits · ${days} day window</div>
-          <div class="trend-spark">${sparklineSVG(composite, { width: 280, height: 60 })}</div>
+          <div class="trend-label">${runs.length} audits · ${days} day window</div>
+          <div class="trend-spark">${sparklineSVG(scores, { width: 280, height: 60 })}</div>
           <div class="trend-foot">
-            <span class="muted small">First ${composite[0]}</span>
+            <span class="muted small">First ${scores[0]}</span>
             <span class="muted small">→</span>
-            <span>Latest ${composite[composite.length - 1]} ${renderTrendBadge(trend.delta)}</span>
+            <span>Latest ${scores[scores.length - 1]} ${renderTrendBadge(changeIn(scores))}</span>
           </div>
+          ${others ? note(`${others} other audit${others > 1 ? 's were' : ' was'} scored differently and left out.`) : ''}
         </div>
         <div class="trend-cats">
-          ${trendRow('On-Page', cats.onpage, '#00d4aa')}
-          ${trendRow('Technical', cats.technical, '#6aa1ff')}
-          ${trendRow('Content', cats.content, '#b779ff')}
-          ${trendRow('Off-Page', cats.offpage, '#ffb547')}
+          ${rows.map(([label, key, color]) => [label, runs.map((r) => r.categories?.[key]), color]).filter(([, values]) => values.every((v) => v != null)).map((row) => trendRow(...row)).join('')}
         </div>
       </div>`;
   }
@@ -414,9 +402,8 @@
   }
 
   async function hostRow(h) {
-    const runs = await listByHost(h.host, 20);
-    const series = runs.sort((a, b) => a.timestamp - b.timestamp).map((r) => r.composite);
-    const delta = series.length >= 2 ? series[series.length - 1] - series[series.length - 2] : null;
+    const runs = byTime(await listByHost(h.host, 20));
+    const series = scoredLike(runs, runs[runs.length - 1]?.scoring).map((r) => r.composite);
     const grade = h.lastGrade || '—';
     const gradeColor = { A: '#00d4aa', B: '#6aff9a', C: '#ffb547', D: '#ff8a3d', F: '#ff5b6b' }[grade] || '#9aa7c1';
     return `
@@ -424,7 +411,7 @@
         <td class="domain">${escape(h.host)}</td>
         <td class="num">${h.runs}</td>
         <td class="num"><span style="color:${gradeColor}">${h.lastScore} ${grade}</span></td>
-        <td>${sparklineSVG(series, { width: 110, height: 24 })} ${renderTrendBadge(delta)}</td>
+        <td>${sparklineSVG(series, { width: 110, height: 24 })} ${renderTrendBadge(changeIn(series))}</td>
         <td class="muted small">${new Date(h.lastRun).toLocaleString()}</td>
         <td><button class="btn small ghost" data-host-delete="${escape(h.host)}">Delete</button></td>
       </tr>`;
@@ -436,8 +423,8 @@
     if (!root || !body) return;
     const runs = await listByHost(host, 50);
     if (!runs.length) { root.hidden = true; return; }
-    const sorted = runs.sort((a, b) => a.timestamp - b.timestamp);
-    const composite = sorted.map((r) => r.composite);
+    const sorted = byTime(runs);
+    const composite = scoredLike(sorted, sorted[sorted.length - 1].scoring).map((r) => r.composite);
     body.innerHTML = `
       <h3>${escape(host)}</h3>
       <div class="trend-spark">${sparklineSVG(composite, { width: 600, height: 90 })}</div>
@@ -446,10 +433,11 @@
           <tr><th>When</th><th>Composite</th><th>On-Page</th><th>Technical</th><th>Content</th><th>Off-Page</th><th>Blockers</th><th></th></tr>
         </thead>
         <tbody>
-          ${sorted.reverse().map((r) => {
+          ${sorted.reverse().map((r, i) => {
             const c = r.categories || {};
             const b = r.summary?.blockerCounts || {};
-            return `<tr>
+            const change = i ? scoringChange(r.scoring, sorted[i - 1].scoring) : '';
+            return `${change ? `<tr class="scoring-change"><td colspan="8">↑ ${change}. Scores above and below this line can’t be compared.</td></tr>` : ''}<tr>
               <td class="muted small">${new Date(r.timestamp).toLocaleString()}</td>
               <td class="num">${r.composite} ${r.grade}</td>
               <td class="num">${c.onpage ?? '—'}</td>
@@ -491,7 +479,7 @@
   global.SERPSCOPE.history = {
     saveAudit, listByHost, listAll, listHosts, getById, getLatestForHost,
     deleteById, deleteHost, clearAll,
-    buildTrend, renderInlineTrend, renderHistoryView,
+    renderInlineTrend, renderHistoryView,
     sparklineSVG,
   };
 })(window);

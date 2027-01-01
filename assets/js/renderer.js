@@ -5,20 +5,21 @@
 (function (global) {
   'use strict';
 
-  const A = global.SERPSCOPE.analyzer;
+  const CK = global.SERPSCOPE.checks;
 
   // Color helpers
   function gradeColor(g) {
     return { A: '#00d4aa', B: '#6aff9a', C: '#ffb547', D: '#ff8a3d', F: '#ff5b6b' }[g] || '#9aa7c1';
   }
 
-  function tagline(audit) {
-    const c = audit.composite;
-    if (c >= 90) return 'Exceptional SEO health. Maintain & monitor for regressions.';
-    if (c >= 80) return 'Strong fundamentals with high-leverage refinements available.';
-    if (c >= 65) return 'Solid foundation, several material gaps suppressing performance.';
-    if (c >= 50) return 'Significant gaps across multiple categories — priority remediation recommended.';
-    return 'Critical SEO debt. Foundational fixes required before content investment will pay off.';
+  const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+  function tagline(audit, actions) {
+    if (audit.index.verdict === 'no') return 'Google can’t list this page as it stands. Fix that before anything else.';
+    const urgent = actions.filter((a) => a.priority === 'P0' || a.priority === 'P1').length;
+    if (urgent) return `Start with the ${urgent === 1 ? 'urgent item' : `${urgent} urgent items`} at the top of the action plan.`;
+    if (actions.length) return `Nothing urgent. The action plan has ${count(actions.length, 'smaller improvement')}.`;
+    return 'No problems found.';
   }
 
   // ── Hero & gauge ───────────────────────────────────────────
@@ -58,7 +59,7 @@
   function renderHero(audit, rank, actions) {
     const t = audit;
     document.getElementById('hero-target').textContent = t.host;
-    document.getElementById('hero-tagline').textContent = tagline(t);
+    document.getElementById('hero-tagline').textContent = tagline(t, actions);
     document.getElementById('kpi-score').textContent = t.composite;
     const ranked = rank.total > 1;
     document.getElementById('kpi-rank').textContent = ranked ? `#${rank.position}` : '—';
@@ -67,6 +68,11 @@
     const quick = actions.filter((a) => a.quickwin).length;
     document.getElementById('kpi-critical').textContent = critical;
     document.getElementById('kpi-wins').textContent = quick;
+
+    const note = document.getElementById('score-note');
+    note.textContent = !t.scoring ? 'This saved audit used older scoring, so its score can’t be compared with new ones.'
+      : t.capped ? `The score stays at ${t.composite} or lower until Google can index the page.` : '';
+    note.hidden = !note.textContent;
 
     const grade = document.getElementById('grade-badge');
     grade.textContent = `Grade ${t.grade}`;
@@ -78,72 +84,76 @@
       `Audited ${new Date(t.timestamp).toLocaleString()} · ${t.url}`;
   }
 
+  // ── Can Google index this page? ────────────────────────────
+  function renderIndexVerdict({ index }) {
+    const badge = document.getElementById('index-answer');
+    badge.textContent = { yes: 'Yes', maybe: 'Probably', no: 'No' }[index.verdict];
+    badge.className = 'badge ' + { yes: 'good', maybe: 'warn', no: 'bad' }[index.verdict];
+    renderAuditGrid('index-grid', index.checks);
+  }
+
   // ── Scorecards ─────────────────────────────────────────────
+  // A category that wasn't measured gives its weight to the others.
   function renderScorecards(audit) {
-    const cats = [
-      { key: 'onpage', label: 'On-Page', weight: A.WEIGHTS.onpage },
-      { key: 'technical', label: 'Technical', weight: A.WEIGHTS.technical },
-      { key: 'content', label: 'Content', weight: A.WEIGHTS.content },
-      { key: 'offpage', label: 'Off-Page', weight: A.WEIGHTS.offpage },
-    ];
-    const root = document.getElementById('scorecards');
-    root.innerHTML = '';
-    cats.forEach((c) => {
-      const cat = audit.categories[c.key];
-      const grade = A.gradeOf(cat.score);
+    const keys = Object.keys(CK.WEIGHTS);
+    const measured = keys.filter((k) => audit.categories[k].score != null).reduce((n, k) => n + CK.WEIGHTS[k], 0);
+    document.getElementById('scorecards').innerHTML = keys.map((key) => {
+      const { score, details } = audit.categories[key];
+      const title = `<span class="scorecard-title">${CK.LABELS[key]}</span>`;
+      if (score == null) {
+        return `<div class="scorecard">
+          <div class="scorecard-head">${title}</div>
+          <div class="scorecard-score unmeasured">Not measured</div>
+          <p class="scorecard-note">Add a Moz API token in Settings to include links from other sites. Until then, this doesn’t affect the score.</p>
+        </div>`;
+      }
+      const grade = CK.gradeOf(score);
       const color = gradeColor(grade);
-      const passing = cat.details.filter((d) => d.status === 'pass').length;
-      const failing = cat.details.filter((d) => d.status === 'fail').length;
-      const card = document.createElement('div');
-      card.className = 'scorecard';
-      card.innerHTML = `
-        <div class="scorecard-head">
-          <span class="scorecard-title">${c.label}</span>
-          <span class="scorecard-weight">${Math.round(c.weight * 100)}% weight</span>
-        </div>
-        <div class="scorecard-score" style="color:${color}">
-          ${cat.score}<span class="scorecard-grade" style="color:${color}">·${grade}</span>
-        </div>
-        <div class="scorecard-bar">
-          <div class="scorecard-bar-fill" style="width:${cat.score}%;background:${color}"></div>
-        </div>
-        <div class="scorecard-meta">
-          <span>${passing} passing</span>
-          <span>${failing} failing</span>
-        </div>
-      `;
-      root.appendChild(card);
-    });
+      const tally = (status) => details.filter((d) => d.status === status).length;
+      return `<div class="scorecard">
+        <div class="scorecard-head">${title}<span class="scorecard-weight">${Math.round(CK.WEIGHTS[key] / measured * 100)}% of the score</span></div>
+        <div class="scorecard-score" style="color:${color}">${score}<span class="scorecard-grade" style="color:${color}">·${grade}</span></div>
+        <div class="scorecard-bar"><div class="scorecard-bar-fill" style="width:${score}%;background:${color}"></div></div>
+        <div class="scorecard-meta"><span>${tally('pass')} passed</span><span>${tally('warn') + tally('fail')} to improve</span></div>
+      </div>`;
+    }).join('');
   }
 
   // ── Competitor chart ───────────────────────────────────────
+  const COLORS = { onpage: '#00d4aa', technical: '#6aa1ff', content: '#b779ff', offpage: '#ffb547' };
+  const PALETTE = ['#00d4aa', '#6aa1ff', '#b779ff', '#ffb547', '#ff5b6b', '#6aff9a'];
+
   let chartInst = null;
   function renderCompetitorChart(target, comps, mode = 'radar') {
     const canvas = document.getElementById('competitor-chart');
     const ctx = canvas.getContext('2d');
     if (chartInst) { chartInst.destroy(); chartInst = null; }
-    const all = [target, ...comps].filter(Boolean);
-    const palette = ['#00d4aa', '#6aa1ff', '#b779ff', '#ffb547', '#ff5b6b', '#6aff9a'];
+    const { rows } = CK.compare([target, ...comps]);
+    const all = [...rows].sort((a, b) => (b.audit === target) - (a.audit === target)); // the audited site keeps its colour
+    const keys = Object.keys(CK.WEIGHTS).filter((k) => all.every((s) => s.categories[k].score != null));
+    const color = (i) => PALETTE[i % PALETTE.length];
+    const legend = { position: 'bottom', labels: { color: '#9aa7c1', font: { family: 'Inter', size: 11 }, boxWidth: 12 } };
+    const axis = (title) => ({ title: { display: true, text: title, color: '#9aa7c1' }, min: 0, max: 100, ticks: { color: '#6b7997' }, grid: { color: '#1f2c4a' } });
 
     if (mode === 'radar') {
       chartInst = new Chart(ctx, {
         type: 'radar',
         data: {
-          labels: ['On-Page', 'Technical', 'Content', 'Off-Page'],
+          labels: keys.map((k) => CK.LABELS[k]),
           datasets: all.map((s, i) => ({
             label: s.host,
-            data: [s.categories.onpage.score, s.categories.technical.score, s.categories.content.score, s.categories.offpage.score],
-            borderColor: palette[i % palette.length],
-            backgroundColor: i === 0 ? palette[0] + '33' : palette[i % palette.length] + '11',
+            data: keys.map((k) => s.categories[k].score),
+            borderColor: color(i),
+            backgroundColor: color(i) + (i === 0 ? '33' : '11'),
             borderWidth: i === 0 ? 2.5 : 1.5,
             pointRadius: i === 0 ? 4 : 2,
-            pointBackgroundColor: palette[i % palette.length],
+            pointBackgroundColor: color(i),
           })),
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { position: 'bottom', labels: { color: '#9aa7c1', font: { family: 'Inter', size: 11 }, boxWidth: 12 } } },
+          plugins: { legend },
           scales: {
             r: {
               min: 0, max: 100,
@@ -160,16 +170,11 @@
         type: 'bar',
         data: {
           labels: all.map((s) => s.host),
-          datasets: [
-            { label: 'On-Page', data: all.map((s) => s.categories.onpage.score), backgroundColor: palette[0] },
-            { label: 'Technical', data: all.map((s) => s.categories.technical.score), backgroundColor: palette[1] },
-            { label: 'Content', data: all.map((s) => s.categories.content.score), backgroundColor: palette[2] },
-            { label: 'Off-Page', data: all.map((s) => s.categories.offpage.score), backgroundColor: palette[3] },
-          ],
+          datasets: keys.map((k) => ({ label: CK.LABELS[k], data: all.map((s) => s.categories[k].score), backgroundColor: COLORS[k] })),
         },
         options: {
           responsive: true, maintainAspectRatio: false,
-          plugins: { legend: { position: 'bottom', labels: { color: '#9aa7c1', font: { family: 'Inter', size: 11 }, boxWidth: 12 } } },
+          plugins: { legend },
           scales: {
             x: { ticks: { color: '#9aa7c1', font: { size: 10 } }, grid: { color: '#1f2c4a' } },
             y: { min: 0, max: 100, ticks: { color: '#6b7997' }, grid: { color: '#1f2c4a' } },
@@ -177,80 +182,72 @@
         },
       });
     } else if (mode === 'matrix') {
-      // bubble: x=content score, y=technical score, size=composite
+      // Bubble size shows the overall score.
       chartInst = new Chart(ctx, {
         type: 'bubble',
         data: {
           datasets: all.map((s, i) => ({
             label: s.host,
             data: [{ x: s.categories.content.score, y: s.categories.technical.score, r: 6 + s.composite / 8 }],
-            backgroundColor: palette[i % palette.length] + 'aa',
-            borderColor: palette[i % palette.length],
+            backgroundColor: color(i) + 'aa',
+            borderColor: color(i),
             borderWidth: 1.5,
           })),
         },
         options: {
           responsive: true, maintainAspectRatio: false,
-          plugins: {
-            legend: { position: 'bottom', labels: { color: '#9aa7c1', font: { family: 'Inter', size: 11 }, boxWidth: 12 } },
-            tooltip: { callbacks: { label: (c) => `${c.dataset.label} — content ${c.parsed.x}, tech ${c.parsed.y}` } },
-          },
-          scales: {
-            x: { title: { display: true, text: 'Content Score', color: '#9aa7c1' }, min: 0, max: 100, ticks: { color: '#6b7997' }, grid: { color: '#1f2c4a' } },
-            y: { title: { display: true, text: 'Technical Score', color: '#9aa7c1' }, min: 0, max: 100, ticks: { color: '#6b7997' }, grid: { color: '#1f2c4a' } },
-          },
+          plugins: { legend, tooltip: { callbacks: { label: (c) => `${c.dataset.label} — content ${c.parsed.x}, tech ${c.parsed.y}` } } },
+          scales: { x: axis('Content Score'), y: axis('Technical Score') },
         },
       });
     }
   }
 
   function renderRankTable(target, comps) {
-    const all = [target, ...comps].filter(Boolean);
-    const sorted = [...all].sort((a, b) => b.composite - a.composite);
-    const tbody = document.querySelector('#rank-table tbody');
-    tbody.innerHTML = '';
-    sorted.forEach((s, i) => {
-      const self = s.host === target.host;
-      const tr = document.createElement('tr');
-      if (self) tr.className = 'self';
-      const miniBar = (n, c) => `<div class="bar-mini"><div class="bar-mini-fill" style="width:${n}%;background:${c}"></div></div>`;
-      tr.innerHTML = `
+    const { rows, without } = CK.compare([target, ...comps]);
+    const cell = (score, color) => (score == null ? '<td class="muted">—</td>'
+      : `<td>${score}<div class="bar-mini"><div class="bar-mini-fill" style="width:${score}%;background:${color}"></div></div></td>`);
+    document.querySelector('#rank-table tbody').innerHTML = rows.map((s, i) => {
+      const self = s.audit === target;
+      return `<tr${self ? ' class="self"' : ''}>
         <td>#${i + 1}</td>
-        <td class="domain">${s.host}${self ? ' <span class="badge">YOU</span>' : ''}</td>
+        <td class="domain">${escapeHtml(s.host)}${self ? ' <span class="badge">YOU</span>' : ''}</td>
         <td class="score-cell">${s.composite} <span style="color:${gradeColor(s.grade)}">${s.grade}</span></td>
-        <td>${s.categories.onpage.score}${miniBar(s.categories.onpage.score, '#00d4aa')}</td>
-        <td>${s.categories.technical.score}${miniBar(s.categories.technical.score, '#6aa1ff')}</td>
-        <td>${s.categories.content.score}${miniBar(s.categories.content.score, '#b779ff')}</td>
-        <td>${s.categories.offpage.score}${miniBar(s.categories.offpage.score, '#ffb547')}</td>
-      `;
-      tbody.appendChild(tr);
-    });
+        ${Object.keys(CK.WEIGHTS).map((k) => cell(s.categories[k].score, COLORS[k])).join('')}
+      </tr>`;
+    }).join('');
+    const note = document.getElementById('rank-note');
+    const what = without.map((k) => ({ speed: 'speed', offpage: 'links from other sites' }[k])).join(' and ');
+    note.hidden = !what;
+    note.textContent = what ? `Left out of this comparison, because it couldn’t be measured for every site: ${what}. Scores here can differ from the one at the top.` : '';
   }
 
   function rankOf(target, comps) {
-    const all = [target, ...comps].filter(Boolean);
-    const sorted = [...all].sort((a, b) => b.composite - a.composite);
-    return { position: sorted.findIndex((s) => s.host === target.host) + 1, total: sorted.length };
+    const { rows } = CK.compare([target, ...comps]);
+    return { position: rows.findIndex((r) => r.audit === target) + 1, total: rows.length };
   }
 
   // ── Audit grid ─────────────────────────────────────────────
+  const ICONS = { fail: ['✕', 'Problem'], warn: ['!', 'Could be better'], pass: ['✓', 'Passed'], info: ['i', 'For information'] };
+  const clip = (text, max = 420) => (text.length > max ? text.slice(0, max).trimEnd() + '…' : text);
+
+  function auditItemHtml({ status, title, detail, value = '' }) {
+    const [icon, meaning] = ICONS[status];
+    return `<div class="audit-item ${status}">
+      <div class="audit-icon" role="img" aria-label="${meaning}">${icon}</div>
+      <div class="audit-body">
+        <div class="audit-title">${escapeHtml(title)}</div>
+        <div class="audit-detail">${escapeHtml(clip(String(detail)))}</div>
+      </div>
+      ${value === '' ? '' : `<div class="audit-value">${escapeHtml(value)}</div>`}
+    </div>`;
+  }
+
+  // Problems first.
   function renderAuditGrid(elId, items) {
-    const root = document.getElementById(elId);
-    root.innerHTML = '';
-    items.forEach((it) => {
-      const div = document.createElement('div');
-      div.className = `audit-item ${it.status}`;
-      const sym = { pass: '✓', warn: '!', fail: '✕', info: 'i' }[it.status] || '·';
-      div.innerHTML = `
-        <div class="audit-icon">${sym}</div>
-        <div class="audit-body">
-          <div class="audit-title">${escapeHtml(it.title)}</div>
-          <div class="audit-detail">${escapeHtml(it.detail).slice(0, 280)}</div>
-        </div>
-        <div class="audit-value">${escapeHtml(String(it.value))}</div>
-      `;
-      root.appendChild(div);
-    });
+    const order = Object.keys(ICONS);
+    const sorted = [...items].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
+    document.getElementById(elId).innerHTML = sorted.map(auditItemHtml).join('');
   }
 
   // ── Actions ────────────────────────────────────────────────
@@ -262,42 +259,13 @@
 
   function applyActionFilter(filter) {
     const root = document.getElementById('actions-list');
-    root.innerHTML = '';
     const list = allActions.filter((a) => {
       if (filter === 'all') return true;
       if (filter === 'quickwin') return a.quickwin;
       return a.priority === filter;
     });
-    if (!list.length) {
-      root.innerHTML = `<div class="muted center" style="padding:30px">No actions match this filter.</div>`;
-      return;
-    }
-    list.forEach((a) => {
-      const div = document.createElement('div');
-      div.className = 'action-card';
-      div.dataset.priority = a.priority;
-      div.innerHTML = `
-        <div class="action-priority">
-          <span class="pill ${a.priority.toLowerCase()}">${a.priority}</span>
-          <div class="action-impact-label">Impact</div>
-          <div class="action-impact-val">${a.impact}</div>
-        </div>
-        <div class="action-body">
-          <h4>${escapeHtml(a.title)}</h4>
-          <p><b>Problem.</b> ${escapeHtml(a.problem)}</p>
-          <p><b>Recommendation.</b> ${escapeHtml(a.fix)}</p>
-          ${a.steps && a.steps.length ? `<ol class="action-steps">${a.steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ol>` : ''}
-          <div class="action-tags">
-            <span class="action-tag">${a.category}</span>
-            ${a.quickwin ? '<span class="action-tag" style="color:#00d4aa">quick-win</span>' : ''}
-          </div>
-        </div>
-        <div class="action-meta">
-          <span class="action-effort">⏱ ${a.effort}</span>
-        </div>
-      `;
-      root.appendChild(div);
-    });
+    const nothing = allActions.length ? 'No actions match this filter.' : 'Nothing to fix. This page passed every check.';
+    root.innerHTML = list.map(actionCardHtml).join('') || `<div class="muted center" style="padding:30px">${nothing}</div>`;
   }
 
   // ── Site crawl report ──────────────────────────────────────
@@ -358,7 +326,7 @@
       tile('Dup. titles', dupCount, dupCount ? 'bad' : 'good'),
       tile('Thin pages', site.thinPages.length, site.thinPages.length ? 'warn' : 'good'),
       tile('Orphan pages', site.orphans.length, site.orphans.length ? 'warn' : 'good'),
-      tile('noindex', site.noindexPages.length, site.noindexPages.length ? 'warn' : 'good'),
+      tile('Not indexable', site.noindexPages.length, site.noindexPages.length ? 'warn' : 'good'),
       tile('Failed', site.failed.length, site.failed.length ? 'bad' : 'good'),
     ].join('');
 
@@ -380,7 +348,7 @@
       issueBlock('Pages missing a meta description', urlList(site.missingDesc), site.missingDesc.length, 'warn'),
       issueBlock('Pages missing an H1', urlList(site.missingH1), site.missingH1.length, 'warn'),
       issueBlock('Pages missing a canonical tag', urlList(site.missingCanonical), site.missingCanonical.length, 'warn'),
-      issueBlock('noindex pages', urlList(site.noindexPages), site.noindexPages.length, 'warn'),
+      issueBlock('Pages Google can’t index', urlList(site.noindexPages), site.noindexPages.length, 'warn'),
       issueBlock('Potential orphan pages (in sitemap, not internally linked)', urlList(site.orphans), site.orphans.length, 'warn'),
       issueBlock('Pages served over HTTP', urlList(site.httpPages), site.httpPages.length, 'bad'),
       issueBlock('Pages that failed to fetch',
@@ -392,14 +360,15 @@
     const rows = site.pages.slice()
       .sort((a, b) => (a.composite || 0) - (b.composite || 0))
       .map((p) => {
-        const s = p.signals || {};
+        const s = p.signals;
         const flags = [];
+        if (p.index.verdict === 'no') flags.push('not indexable');
         if (!s.title) flags.push('no title');
         if (!s.metaDesc) flags.push('no desc');
-        if (!(s.headings && s.headings.h1.length)) flags.push('no H1');
-        if ((s.wordCount || 0) < 300) flags.push('thin');
-        if (/noindex/i.test(s.robots || '')) flags.push('noindex');
-        if (!s.canonical) flags.push('no canonical');
+        if (!s.headings.h1.length) flags.push('no H1');
+        if (s.needsJs) flags.push('needs JavaScript');
+        else if (s.wordCount < 300) flags.push('thin');
+        if (!s.canonicals.length) flags.push('no canonical');
         return `<tr>
           <td class="domain"><a href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${escapeHtml(shortUrl(p.url))}</a></td>
           <td class="score-cell">${p.composite} <span style="color:${gradeColor(p.grade)}">${p.grade}</span></td>
@@ -436,13 +405,13 @@
   }
 
   function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
+    return String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
   }
 
   global.SERPSCOPE = global.SERPSCOPE || {};
   global.SERPSCOPE.renderer = {
-    renderHero, renderScorecards, renderCompetitorChart, renderRankTable,
-    rankOf, renderAuditGrid, renderActions, applyActionFilter,
+    renderHero, renderIndexVerdict, renderScorecards, renderCompetitorChart, renderRankTable,
+    rankOf, auditItemHtml, renderAuditGrid, renderActions, applyActionFilter,
     renderSiteCrawl, hideSiteCrawl,
     renderLastRunMeta, escapeHtml,
   };
