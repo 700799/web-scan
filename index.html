@@ -155,7 +155,7 @@
         Run Full Audit
       </button>
       <div class="run-meta">
-        <span id="run-cost">Est. 30–60s · 6 targets · ~160 signals</span>
+        <span id="run-cost">Usually takes 30–60 seconds</span>
       </div>
     </div>
   </div>
@@ -168,6 +168,16 @@
     </div>
     <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
     <ul class="progress-log" id="progress-log"></ul>
+  </div>
+
+  <!-- Why the last audit has no report -->
+  <div class="panel audit-error" id="audit-error" role="alert" hidden>
+    <h3 id="audit-error-title"></h3>
+    <p><strong id="audit-error-reason"></strong> <span id="audit-error-hint"></span></p>
+    <details>
+      <summary>Technical details</summary>
+      <ul id="audit-error-details"></ul>
+    </details>
   </div>
 
   <!-- ───── REPORT ───── -->
@@ -188,7 +198,7 @@
           <div class="kpi">
             <div class="kpi-label">Rank vs. Set</div>
             <div class="kpi-value" id="kpi-rank">—</div>
-            <div class="kpi-delta muted">of 6 sites</div>
+            <div class="kpi-delta muted" id="kpi-rank-of"></div>
           </div>
           <div class="kpi">
             <div class="kpi-label">Critical Issues</div>
@@ -201,11 +211,18 @@
             <div class="kpi-delta muted">≤ 1 hr fixes</div>
           </div>
         </div>
+        <p class="score-note" id="score-note" hidden></p>
       </div>
       <div class="hero-right">
         <canvas id="gauge" width="220" height="220"></canvas>
         <div class="grade-badge" id="grade-badge">—</div>
       </div>
+    </div>
+
+    <!-- Can Google index this page? -->
+    <div class="panel" id="index-verdict">
+      <div class="panel-head"><h3>Can Google index this page? <span class="badge" id="index-answer">—</span></h3></div>
+      <div class="audit-grid" id="index-grid"></div>
     </div>
 
     <!-- Trend card (populated when this host has prior audits) -->
@@ -234,6 +251,27 @@
     <!-- Category scorecards -->
     <div class="scorecards" id="scorecards"></div>
 
+    <!-- Action plan -->
+    <div class="panel actions-panel">
+      <div class="panel-head"><h3>Prioritized Action Plan</h3>
+        <div class="legend">
+          <span class="pill p0">P0 critical</span>
+          <span class="pill p1">P1 high</span>
+          <span class="pill p2">P2 medium</span>
+          <span class="pill p3">P3 low</span>
+        </div>
+      </div>
+      <div class="actions-toolbar">
+        <button class="filter-pill active" data-filter="all">All</button>
+        <button class="filter-pill" data-filter="P0">Critical</button>
+        <button class="filter-pill" data-filter="P1">High</button>
+        <button class="filter-pill" data-filter="P2">Medium</button>
+        <button class="filter-pill" data-filter="P3">Low</button>
+        <button class="filter-pill" data-filter="quickwin">Quick wins</button>
+      </div>
+      <div class="actions-list" id="actions-list"></div>
+    </div>
+
     <!-- Competitor comparison -->
     <div class="panel">
       <div class="panel-head"><h3>Competitive Benchmark</h3>
@@ -243,6 +281,8 @@
           <button class="tab" data-chart="matrix">Matrix</button>
         </div>
       </div>
+      <p class="muted" id="comp-skipped" hidden></p>
+      <p class="muted" id="rank-note" hidden></p>
       <div class="comparison-grid">
         <div class="chart-wrap"><canvas id="competitor-chart"></canvas></div>
         <div class="rank-table-wrap">
@@ -259,7 +299,7 @@
       <div class="panel-head">
         <div>
           <h3>Whole-Site Crawl</h3>
-          <span class="muted small">Every reachable page audited — duplicate titles/descriptions, thin pages, missing meta, noindex leaks, orphan pages</span>
+          <span class="muted small">Problems that only show up across pages, such as shared titles, short pages and pages Google can’t index</span>
         </div>
       </div>
       <div class="crawl-stats" id="site-crawl-summary"></div>
@@ -326,7 +366,7 @@
       <div class="panel-head">
         <div>
           <h3>Detailed Blockers</h3>
-          <span class="muted small">Every Lighthouse audit failure + client heuristic, with savings, affected elements, and remediation steps</span>
+          <span class="muted small">Everything Google’s speed test flagged, with the files involved and how to fix it</span>
         </div>
       </div>
       <div class="blocker-summary" id="blocker-summary"></div>
@@ -360,25 +400,25 @@
 
     <!-- On-page audit -->
     <div class="panel">
-      <div class="panel-head"><h3>On-Page SEO Audit</h3><span class="muted small">Signals extracted from rendered HTML</span></div>
+      <div class="panel-head"><h3>On-Page SEO Audit</h3><span class="muted small">What the page says about itself, read from its HTML before any scripts run</span></div>
       <div class="audit-grid" id="onpage-grid"></div>
     </div>
 
     <!-- Technical -->
     <div class="panel">
-      <div class="panel-head"><h3>Technical SEO</h3><span class="muted small">Indexability, performance, crawlability</span></div>
+      <div class="panel-head"><h3>Technical SEO</h3><span class="muted small">Whether Google can reach, read and use the page</span></div>
       <div class="audit-grid" id="tech-grid"></div>
     </div>
 
     <!-- Content -->
     <div class="panel">
-      <div class="panel-head"><h3>Content Analysis</h3><span class="muted small">Depth, readability, semantic coverage</span></div>
+      <div class="panel-head"><h3>Content Analysis</h3><span class="muted small">How much there is to read, and how easy it is</span></div>
       <div class="audit-grid" id="content-grid"></div>
     </div>
 
     <!-- Off-page -->
     <div class="panel">
-      <div class="panel-head"><h3>Off-Page Signals</h3><span class="muted small">Authority, presence, trust indicators</span></div>
+      <div class="panel-head"><h3>Off-Page Signals</h3><span class="muted small">Links from other sites. Needs a Moz API token.</span></div>
       <div class="audit-grid" id="offpage-grid"></div>
     </div>
 
@@ -386,8 +426,8 @@
     <div class="panel">
       <div class="panel-head">
         <div>
-          <h3>AI Crawler Readiness</h3>
-          <span class="muted small">Per-bot robots.txt rules · /llms.txt · /.well-known/mcp.json · LLM-friendly schema</span>
+          <h3>AI Search Readiness</h3>
+          <span class="muted small">Whether AI assistants can read this page and link to it. Not part of the SEO score.</span>
         </div>
         <div class="panel-head-meta">
           <span class="badge" id="ai-readiness-score">—</span>
@@ -398,13 +438,13 @@
 
     <!-- Accessibility & Best Practices -->
     <div class="panel">
-      <div class="panel-head"><h3>Accessibility &amp; Best Practices</h3><span class="muted small">Labels, ARIA, heading order, link safety, CSP, SRI, resource hints, PWA</span></div>
+      <div class="panel-head"><h3>Accessibility</h3><span class="muted small">Helps people who use screen readers or a keyboard. Not part of the SEO score.</span></div>
       <div class="audit-grid" id="a11y-grid"></div>
     </div>
 
     <!-- WordPress Platform (hidden if not WordPress) -->
     <div class="panel" id="wordpress-section" hidden>
-      <div class="panel-head"><h3>WordPress Platform</h3><span class="muted small">Version, theme, plugins, security, SEO configuration</span></div>
+      <div class="panel-head"><h3>WordPress</h3><span class="muted small">What the page reveals about its version, theme and plugins</span></div>
       <div class="audit-grid" id="wordpress-grid"></div>
     </div>
 
@@ -415,27 +455,6 @@
         <span class="muted small">Domain Authority, Page Authority, linking root domains, top anchors</span>
       </div>
       <div id="moz-panel"></div>
-    </div>
-
-    <!-- Action plan -->
-    <div class="panel actions-panel">
-      <div class="panel-head"><h3>Prioritized Action Plan</h3>
-        <div class="legend">
-          <span class="pill p0">P0 critical</span>
-          <span class="pill p1">P1 high</span>
-          <span class="pill p2">P2 medium</span>
-          <span class="pill p3">P3 low</span>
-        </div>
-      </div>
-      <div class="actions-toolbar">
-        <button class="filter-pill active" data-filter="all">All</button>
-        <button class="filter-pill" data-filter="P0">Critical</button>
-        <button class="filter-pill" data-filter="P1">High</button>
-        <button class="filter-pill" data-filter="P2">Medium</button>
-        <button class="filter-pill" data-filter="P3">Low</button>
-        <button class="filter-pill" data-filter="quickwin">Quick wins</button>
-      </div>
-      <div class="actions-list" id="actions-list"></div>
     </div>
 
   </div>
@@ -575,26 +594,27 @@
 <section class="view" id="view-about">
   <div class="panel">
     <div class="panel-head"><h2>About SERPSCOPE</h2></div>
-    <p>SERPSCOPE is a fully client-side SEO intelligence platform. It runs in your browser, fetches public pages through a CORS proxy, and computes a multi-dimensional SEO score against five competitors. No data leaves your device except outbound page fetches.</p>
+    <p>SERPSCOPE checks how well a page can be found in search, and compares it with up to five competitors. It runs in your browser and reads public pages through free relays. Your settings and saved audits stay in this browser. The relays, Google’s speed test and Moz (if you add a token) see the addresses you audit.</p>
 
-    <h3>What it measures</h3>
+    <h3>What it checks</h3>
     <ul class="bullets">
-      <li><b>On-Page</b> — titles, meta descriptions, heading hierarchy, image alt coverage, internal/external linking, Open Graph &amp; Twitter Cards, canonicals, structured data (JSON-LD).</li>
-      <li><b>Technical</b> — HTTPS, mobile viewport, robots directives, sitemap discovery, response time, page weight, Core Web Vitals (via PSI), hreflang.</li>
-      <li><b>Content</b> — word count, Flesch reading ease, keyword density, semantic coverage, heading-to-content ratio, multimedia richness.</li>
-      <li><b>Off-Page</b> — protocol &amp; security, social presence, domain hints, content freshness signals, third-party trust markers.</li>
-      <li><b>Accessibility &amp; Best Practices</b> — form-field labels, button names, heading order, skip links, ARIA usage, descriptive anchor text, <code>target="_blank"</code> safety, Content Security Policy, Subresource Integrity, resource hints, and PWA chrome (manifest, touch icon, theme color).</li>
-      <li><b>Whole-site crawl</b> — set <em>Audit Depth</em> to <em>Full site crawl</em> to discover and audit every page (sitemap-first, then internal links). Surfaces cross-page issues invisible to a single-page scan: duplicate titles/descriptions/H1s, thin pages, missing meta, <code>noindex</code> leaks, missing canonicals, and potential orphan pages — with a site-wide action plan.</li>
+      <li><b>Can Google index it?</b> — robots.txt, <code>noindex</code> in the page or its headers, and where the canonical tag points.</li>
+      <li><b>On-Page</b> — title, description, headings, image descriptions, links, link previews and structured data.</li>
+      <li><b>Technical</b> — HTTPS, robots.txt, sitemap, phone layout, insecure files, page size and Google’s speed test.</li>
+      <li><b>Content</b> — how much there is to read, whether it needs JavaScript, subheadings and, in English, how easy it is to read. Articles are also checked for an author and a date.</li>
+      <li><b>Off-Page</b> — Moz’s Domain Authority. This needs a Moz API token, because nothing on a page shows who links to it.</li>
+      <li><b>AI search and accessibility</b> — reported separately, outside the SEO score.</li>
+      <li><b>Whole-site crawl</b> — set <em>Audit Depth</em> to <em>Full site crawl</em> to audit every page and find problems a single page can’t show, such as shared titles and pages nothing links to.</li>
     </ul>
 
-    <h3>Scoring methodology</h3>
-    <p>Each signal is normalized 0–100 and weighted by category. The composite SERPSCOPE Index uses: On-Page 30% · Technical 30% · Content 25% · Off-Page 15%. Action priorities (P0–P3) are derived from a signal's impact × ease ratio.</p>
+    <h3>How the score works</h3>
+    <p>On-Page and Technical count for 30% each, Content for 25% and Off-Page for 15%. Anything that couldn’t be measured is left out and its share goes to the rest, so it never costs points. A page Google can’t index scores 49 at most. Competitors are compared only on what was measured for every site.</p>
 
-    <h3>Limitations</h3>
-    <p class="muted">Off-page authority (backlink graph, referring domains) requires a commercial API such as Ahrefs, Majestic, or Moz. SERPSCOPE estimates off-page health using public signals; for true link metrics, integrate one of those providers via the Settings panel.</p>
+    <h3>What it can’t tell you</h3>
+    <p class="muted">SERPSCOPE can’t see your rankings, your traffic or what people search for. Google Search Console shows those for free. A high score means nothing is in the way of ranking. It isn’t a promise that the page will.</p>
 
     <h3>Open source</h3>
-    <p>Single-page app, MIT-style. Hosted on GitHub Pages. Edit <code>assets/js/analyzer.js</code> to tune scoring weights.</p>
+    <p>Single-page app, MIT-style. Hosted on GitHub Pages. Edit <code>assets/js/checks.js</code> to change what’s checked and how much it counts.</p>
   </div>
 </section>
 
@@ -656,6 +676,10 @@
   <div id="drawer-body" class="drawer-body"></div>
 </aside>
 
+<script src="assets/js/robots.js"></script>
+<script src="assets/js/indexability.js"></script>
+<script src="assets/js/schema-check.js"></script>
+<script src="assets/js/checks.js"></script>
 <script src="assets/js/analyzer.js"></script>
 <script src="assets/js/lighthouse.js"></script>
 <script src="assets/js/blockers.js"></script>

@@ -323,10 +323,10 @@
     const out = [];
     if (!headersMap || headersMap.size === 0) {
       out.push({
-        kind: 'header', id: 'no-headers', severity: 'P2', status: 'warn',
-        title: 'No response headers retrieved', evidence: 'all proxy endpoints returned 0 headers — header analysis skipped',
-        why: 'CORS proxies sometimes strip response headers (especially Set-Cookie and Server). Verify directly via curl -I for ground truth.',
-        fix: 'Re-run with a different CORS proxy in Advanced Options.',
+        kind: 'header', id: 'no-headers', severity: null, status: 'info',
+        title: 'Security headers not checked', evidence: 'none of the relays passed the site’s headers on',
+        why: 'This says nothing about the site itself. To see its headers, run curl -I with the page’s address in a terminal.',
+        fix: 'Try the scan again later.',
       });
       return out;
     }
@@ -387,7 +387,7 @@
     { path: '/.env',                        severity: 'P0', title: 'Exposed .env file',                why: 'Frequently contains database credentials, API keys, secrets.', fix: 'Block dotfiles at the web server; rotate every secret in the file immediately.', confirm: (text) => /^[A-Z_][A-Z0-9_]*\s*=/m.test(text || '') },
     { path: '/phpinfo.php',                 severity: 'P0', title: 'phpinfo() exposed',                why: 'Discloses full PHP configuration, env vars, loaded modules — high-value reconnaissance.', fix: 'Delete the phpinfo() page or move it behind auth.', confirm: (text) => /phpinfo\(\)/i.test(text || '') },
     { path: '/server-status',               severity: 'P1', title: 'Apache server-status exposed',     why: 'Discloses current requests, server health, internals.', fix: 'Restrict mod_status to localhost or remove entirely.', confirm: (text) => /Apache Server Status/i.test(text || '') },
-    { path: '/.DS_Store',                   severity: 'P3', title: '.DS_Store file exposed',           why: 'Discloses macOS directory listing — minor reconnaissance.', fix: 'Block dotfiles at the web server; clean .DS_Store from the deployed build.', confirm: () => true },
+    { path: '/.DS_Store',                   severity: 'P3', title: '.DS_Store file exposed',           why: 'Discloses macOS directory listing — minor reconnaissance.', fix: 'Block dotfiles at the web server; clean .DS_Store from the deployed build.', confirm: (text) => /Bud1/.test(text || '') },
     { path: '/xmlrpc.php',                  severity: 'P2', title: 'WordPress XML-RPC enabled',        why: 'XML-RPC is a known DDoS amplification and credential-stuffing surface.', fix: 'Disable XML-RPC unless required (or rate-limit at the WAF/edge).', confirm: (text) => /XML-RPC server/i.test(text || ''), wpOnly: true },
     { path: '/wp-login.php',                severity: null, title: 'WordPress login page',             why: 'Informational — confirms WordPress.', fix: 'Add IP allowlisting, 2FA, or a custom login slug for hardening.', confirm: (text) => /wp-login|wp-submit/i.test(text || ''), wpOnly: true, infoOnly: true },
     { path: '/wp-json/',                    severity: null, title: 'WordPress REST API exposed',       why: 'Informational — WP REST is on by default. Confirm /wp-json/wp/v2/users does not leak usernames.', fix: 'Disable user-enumeration endpoints if not needed; rate-limit at the edge.', confirm: (text) => /^\{/.test(text || ''), wpOnly: true, infoOnly: true },
@@ -406,7 +406,10 @@
       const res = p._res;
       const found = !!res?.ok && p.confirm(res.text || '');
       let status, severity = null, evidence;
-      if (p.positive) {
+      if (!res?.status) {
+        status = 'info';
+        evidence = 'couldn’t be checked';
+      } else if (p.positive) {
         status = found ? 'pass' : 'info';
         evidence = found ? `HTTP ${res.status} · ${res.size} bytes` : `not present (HTTP ${res?.status || 0})`;
         if (!found) severity = 'P3';
@@ -509,7 +512,7 @@
     const probe = (u) => A._probe(u, proxyKey);
 
     onProgress({ phase: 'headers', msg: 'Fetching response headers…' });
-    const headersResult = await A._fetchHeaders(audit.url, proxyKey);
+    const headersResult = await A._fetchHeaders(audit.url);
 
     onProgress({ phase: 'paths', msg: 'Probing exposed paths…' });
     const isWp = !!audit.signals?.wordpress?.isWordPress;
@@ -531,7 +534,7 @@
         via: headersResult.via,
         status: headersResult.status,
         count: headersResult.headers?.size || 0,
-        findings: checkHeaders(headersResult.headers),
+        findings: checkHeaders(headersResult.ok ? headersResult.headers : null),
       },
       paths: pathResults,
       wp,

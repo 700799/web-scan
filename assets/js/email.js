@@ -16,8 +16,9 @@
   }
 
   function buildReportEmail(target, comps, actions, opts = {}) {
-    const company = global.SERPSCOPE.app.getSettings().company || 'SERPSCOPE';
-    const rank = global.SERPSCOPE.renderer.rankOf(target, comps);
+    const { app, checks } = global.SERPSCOPE;
+    const company = app.getSettings().company || 'SERPSCOPE';
+    const { rows } = checks.compare([target, ...comps]);
     const crit = actions.filter((a) => a.priority === 'P0').length;
     const high = actions.filter((a) => a.priority === 'P1').length;
 
@@ -29,20 +30,18 @@
     lines.push('');
     lines.push(`TARGET     : ${target.url}`);
     lines.push(`SCORE      : ${target.composite}/100  (Grade ${target.grade})`);
-    lines.push(`RANK       : #${rank.position} of ${rank.total} (you + ${comps.length} competitors)`);
+    if (comps.length) lines.push(`RANK       : #${rows.findIndex((r) => r.audit === target) + 1} of ${rows.length} sites compared`);
     lines.push('');
     lines.push('CATEGORY BREAKDOWN');
-    lines.push(`  On-Page    ${pad(target.categories.onpage.score)}   weight 30%`);
-    lines.push(`  Technical  ${pad(target.categories.technical.score)}   weight 30%`);
-    lines.push(`  Content    ${pad(target.categories.content.score)}   weight 25%`);
-    lines.push(`  Off-Page   ${pad(target.categories.offpage.score)}   weight 15%`);
-    lines.push('');
-    lines.push('COMPETITIVE SET');
-    [target, ...comps].sort((a, b) => b.composite - a.composite).forEach((s, i) => {
-      const self = s.host === target.host ? '*' : ' ';
-      lines.push(`  ${self} #${i + 1}  ${pad(s.composite)}  ${s.host}`);
+    Object.keys(checks.WEIGHTS).forEach((key) => {
+      lines.push(`  ${checks.LABELS[key].padEnd(10)} ${target.categories[key].score == null ? 'not measured' : pad(target.categories[key].score)}`);
     });
     lines.push('');
+    if (comps.length) {
+      lines.push('COMPETITIVE SET');
+      rows.forEach((r, i) => lines.push(`  ${r.audit === target ? '*' : ' '} #${i + 1}  ${pad(r.composite)}  ${r.host}`));
+      lines.push('');
+    }
     lines.push(`ACTION SUMMARY`);
     lines.push(`  Critical (P0): ${crit}`);
     lines.push(`  High     (P1): ${high}`);

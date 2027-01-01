@@ -39,38 +39,6 @@
     try { const x = new URL(u); x.hash = ''; return x.href; } catch { return null; }
   }
 
-  // ── robots.txt ─────────────────────────────────────────────
-  // Collect global Sitemap: directives and the Disallow rules that
-  // apply to the `*` (all-crawler) group. Deliberately conservative:
-  // when a rule is ambiguous we err toward allowing the fetch.
-  function parseRobots(txt) {
-    const sitemaps = [], disallow = [];
-    let inStar = false;
-    txt.split(/\r?\n/).forEach((line) => {
-      const l = line.replace(/#.*$/, '').trim();
-      if (!l) return;
-      const m = l.match(/^([a-z-]+)\s*:\s*(.*)$/i);
-      if (!m) return;
-      const key = m[1].toLowerCase(), val = m[2].trim();
-      if (key === 'sitemap') { if (val) sitemaps.push(val); return; }
-      if (key === 'user-agent') { inStar = (val === '*'); return; }
-      if (key === 'disallow' && inStar && val) disallow.push(val);
-    });
-    return { sitemaps, disallow };
-  }
-
-  function isDisallowed(url, disallow) {
-    if (!disallow || !disallow.length) return false;
-    let path;
-    try { path = new URL(url).pathname; } catch { return false; }
-    return disallow.some((rule) => {
-      // Treat a leading wildcard segment loosely; match on the literal prefix.
-      const prefix = rule.split('*')[0];
-      if (prefix === '/') return false; // "Disallow: /" with a wildcard is too broad to honor blindly here
-      return prefix && path.startsWith(prefix);
-    });
-  }
-
   // ── Sitemaps ───────────────────────────────────────────────
   // Extract <loc> values via regex — robust against XML namespace
   // quirks and proxy wrapping. Recurse sitemap indexes up to a cap.
@@ -116,16 +84,12 @@
     const origin = new URL(startUrl).origin;
 
     // 1. robots.txt
-    let disallow = [], sitemaps = [], robotsOk = false;
     onProgress({ msg: 'Reading robots.txt' });
-    const robots = await A()._probe(origin + '/robots.txt', proxy).catch(() => ({ ok: false }));
-    if (robots && robots.ok) {
-      robotsOk = true;
-      const p = parseRobots(robots.text || '');
-      disallow = p.disallow;
-      sitemaps = p.sitemaps;
-    }
-    if (!sitemaps.length) sitemaps = [origin + '/sitemap.xml', origin + '/sitemap_index.xml'];
+    const site = await A().readSiteFiles(origin, { proxy });
+    const rules = site.robots.rules;
+    const isDisallowed = (u) => !!rules && !global.SERPSCOPE.robots.check(rules, 'serpscope', u).allowed;
+    if (isDisallowed(startUrl)) throw new Error('robots.txt asks crawlers to stay away from this site');
+    const sitemaps = rules?.sitemaps.length ? rules.sitemaps : [origin + '/sitemap.xml', origin + '/sitemap_index.xml'];
 
     // 2. Sitemap URLs
     let sitemapUrls = [];
@@ -140,7 +104,7 @@
     }
     sitemapUrls = Array.from(new Set(
       sitemapUrls.map(normUrl).filter(Boolean)
-        .filter((u) => sameSite(u, startUrl) && !isDisallowed(u, disallow))
+        .filter((u) => sameSite(u, startUrl) && !isDisallowed(u))
     ));
     onProgress({ msg: `   ${sitemapUrls.length} URL(s) in sitemap(s)`, level: sitemapUrls.length ? 'done' : 'warn' });
 
@@ -154,7 +118,7 @@
 
     const enqueue = (u) => {
       const n = normUrl(u);
-      if (!n || !sameSite(n, startUrl) || visited.has(n) || queued.has(n) || isDisallowed(n, disallow)) return;
+      if (!n || !sameSite(n, startUrl) || visited.has(n) || queued.has(n) || isDisallowed(n)) return;
       queued.add(n);
       queue.push(n);
     };
@@ -173,8 +137,7 @@
       } else {
         try {
           audit = await A().auditSite(u, {
-            proxy, usePsi: false, fetchMoz: false, probeRobots: false,
-            onProgress: () => {},
+            proxy, site, main: false, usePsi: false, fetchMoz: false,
           });
         } catch (e) {
           failed.push({ url: u, error: e.message });
@@ -206,9 +169,8 @@
       sitemapCount: sitemapUrls.length,
       discovered: visited.size,
       orphans,
-      disallow,
       sitemaps,
-      robotsOk,
+      robotsOk: site.robots.state === 'found',
       capped: queue.length > 0,
     };
   }
@@ -232,9 +194,9 @@
       if (title) bump(byTitle, title, p.url); else missingTitle.push(p.url);
       if (desc) bump(byDesc, desc, p.url); else missingDesc.push(p.url);
       if (h1) bump(byH1, h1, p.url); else missingH1.push(p.url);
-      if ((s.wordCount || 0) < 300) thinPages.push({ url: p.url, words: s.wordCount || 0 });
-      if (/noindex/i.test(s.robots || '')) noindexPages.push(p.url);
-      if (!s.canonical) missingCanonical.push(p.url);
+      if (s.wordCount < 300 && !s.needsJs) thinPages.push({ url: p.url, words: s.wordCount });
+      if (p.index.verdict === 'no') noindexPages.push(p.url);
+      if (!s.canonicals.length) missingCanonical.push(p.url);
       if (s.isHttps === false) httpPages.push(p.url);
     });
 
@@ -246,6 +208,7 @@
     const ranked = pages.slice().sort((a, b) => (a.composite || 0) - (b.composite || 0));
 
     return {
+      pages,
       pageCount: pages.length,
       avgComposite: pages.length ? Math.round(sumComposite / pages.length) : 0,
       duplicateTitles: dups(byTitle),
@@ -317,10 +280,10 @@
         '1–3 days', 65);
     }
     if (site.noindexPages.length) {
-      push('P1', 'Technical', 'Review noindex pages',
-        `${site.noindexPages.length} crawled page(s) carry a noindex directive — confirm none of these should rank.`,
-        'Audit each noindex page; remove the directive from any that should be indexable.',
-        ['Review the noindex list', 'Confirm intent per URL', 'Remove unintended noindex & request re-indexing'],
+      push('P1', 'Technical', 'Review pages Google can’t index',
+        `${site.noindexPages.length} crawled page(s) are kept out of Google by robots.txt, a noindex or a canonical tag.`,
+        'Check that each one is meant to be hidden, and unblock the others.',
+        ['Go through the list', 'Audit a page on its own to see what blocks it', 'Unblock it and ask Google to recrawl it'],
         '1 hr', 75, true);
     }
     if (site.missingCanonical.length) {
@@ -353,7 +316,5 @@
   global.SERPSCOPE = global.SERPSCOPE || {};
   global.SERPSCOPE.crawler = {
     crawlSite, analyzeSiteWide, generateSiteActions,
-    // internals exposed for testing
-    _parseRobots: parseRobots, _isDisallowed: isDisallowed, _extractLocs: extractLocs, _normUrl: normUrl,
   };
 })(window);

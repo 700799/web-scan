@@ -1,0 +1,1023 @@
+{
+ "id": "old.test__1798781087821",
+ "host": "old.test",
+ "url": "https://old.test/",
+ "timestamp": 1798781087821,
+ "composite": 55,
+ "grade": "D",
+ "categories": {
+  "onpage": 43,
+  "technical": 83,
+  "content": 41,
+  "offpage": 45
+ },
+ "summary": {
+  "title": "Old site",
+  "wordCount": 142,
+  "lh": {
+   "mobilePerf": null,
+   "desktopPerf": null,
+   "a11y": null,
+   "seo": null,
+   "bp": null
+  },
+  "blockerCounts": {
+   "P0": 0,
+   "P1": 0,
+   "P2": 0,
+   "P3": 0,
+   "total": 0
+  },
+  "actionCounts": {
+   "P0": 2,
+   "P1": 4,
+   "P2": 5,
+   "P3": 5,
+   "total": 16,
+   "quickwin": 5
+  }
+ },
+ "moz": null,
+ "full": {
+  "url": "https://old.test/",
+  "host": "old.test",
+  "timestamp": 1798781087821,
+  "signals": {
+   "url": "https://old.test/",
+   "host": "old.test",
+   "isHttps": true,
+   "fetchMs": 3.4000000001396984,
+   "title": "Old site",
+   "titleLen": 8,
+   "metaDesc": "",
+   "descLen": 0,
+   "robots": "",
+   "canonical": "https://old.test/",
+   "viewport": "width=device-width, initial-scale=1",
+   "charset": "UTF-8",
+   "lang": "en",
+   "headings": {
+    "h1": [
+     "Old site"
+    ],
+    "h2": [
+     "Lessons"
+    ],
+    "h3": [],
+    "h4": [],
+    "h5": [],
+    "h6": []
+   },
+   "links": {
+    "internal": 1,
+    "external": 0,
+    "nofollow": 0,
+    "total": 1
+   },
+   "internalLinks": [
+    "https://old.test/prices"
+   ],
+   "images": {
+    "total": 2,
+    "withAlt": 1,
+    "emptyAlt": 0,
+    "lazy": 0,
+    "modern": 0,
+    "dimensioned": 0
+   },
+   "bodyText": "Old siteLessonsWe teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet ",
+   "wordCount": 142,
+   "sentenceCount": 21,
+   "flesch": 89.75335680751174,
+   "og": {},
+   "twitter": {},
+   "ldjson": 0,
+   "schemaTypes": [],
+   "microdata": 0,
+   "rdfa": 0,
+   "hreflang": [],
+   "htmlSize": 1080,
+   "totalScripts": 0,
+   "inlineStyles": 0,
+   "stylesheets": 0,
+   "forms": 0,
+   "hasFavicon": false,
+   "socials": [],
+   "mixedContent": 0,
+   "topKeywords": [
+    [
+     "teach",
+     20
+    ],
+    [
+     "new",
+     20
+    ],
+    [
+     "drivers",
+     20
+    ],
+    [
+     "quiet",
+     20
+    ],
+    [
+     "roads",
+     20
+    ],
+    [
+     "old",
+     1
+    ],
+    [
+     "sitelessonswe",
+     1
+    ],
+    [
+     "prices",
+     1
+    ]
+   ],
+   "urlInfo": {
+    "path": "/",
+    "depth": 0,
+    "underscores": false,
+    "uppercase": false,
+    "cleanUrl": true
+   },
+   "a11y": {
+    "ariaLabels": 0,
+    "roles": 0,
+    "skipLink": false,
+    "headingOrderOk": true,
+    "namelessButtons": 0,
+    "inputs": 0,
+    "labeledInputs": 0
+   },
+   "security": {
+    "csp": false,
+    "sriScripts": 0,
+    "externalScripts": 0,
+    "unsafeBlankLinks": 0
+   },
+   "hints": {
+    "preconnect": 0,
+    "dnsPrefetch": 0,
+    "preload": 0,
+    "asyncScripts": 0,
+    "deferScripts": 0,
+    "renderBlockingJs": 0,
+    "inlineScriptKB": 0
+   },
+   "structure": {
+    "paragraphs": 1,
+    "lists": 0,
+    "tables": 0,
+    "videos": 0,
+    "iframes": 0,
+    "readingTime": 1,
+    "hasFaq": false,
+    "hasToc": false,
+    "genericAnchors": 0,
+    "blankLinks": 0
+   },
+   "pwa": {
+    "manifest": false,
+    "appleTouchIcon": false,
+    "themeColor": false,
+    "ampLink": false
+   },
+   "metaExtra": {
+    "keywords": "",
+    "author": ""
+   },
+   "alignment": {
+    "titleH1Overlap": 1
+   },
+   "richSchema": [],
+   "wordpress": {
+    "isWordPress": false,
+    "version": null,
+    "theme": null,
+    "plugins": [],
+    "generator": null,
+    "hasComments": false,
+    "hasRestApi": false
+   }
+  },
+  "perf": null,
+  "lighthouse": null,
+  "blockers": [],
+  "moz": null,
+  "aiReadiness": {
+   "score": 75,
+   "breakdown": {
+    "botAccess": 35,
+    "llmsManifest": 20,
+    "schema": 0,
+    "wellKnown": 10,
+    "sitemap": 10
+   },
+   "bots": [
+    {
+     "id": "gptbot",
+     "label": "GPTBot",
+     "vendor": "OpenAI",
+     "category": "training",
+     "status": "allow",
+     "matchedGroup": "*"
+    },
+    {
+     "id": "chatgpt-user",
+     "label": "ChatGPT-User",
+     "vendor": "OpenAI",
+     "category": "assistant",
+     "status": "allow",
+     "matchedGroup": "*"
+    },
+    {
+     "id": "oai-searchbot",
+     "label": "OAI-SearchBot",
+     "vendor": "OpenAI",
+     "category": "search",
+     "status": "allow",
+     "matchedGroup": "*"
+    },
+    {
+     "id": "claudebot",
+     "label": "ClaudeBot",
+     "vendor": "Anthropic",
+     "category": "training",
+     "status": "allow",
+     "matchedGroup": "*"
+    },
+    {
+     "id": "claude-user",
+     "label": "Claude-User",
+     "vendor": "Anthropic",
+     "category": "assistant",
+     "status": "allow",
+     "matchedGroup": "*"
+    },
+    {
+     "id": "claude-searchbot",
+     "label": "Claude-SearchBot",
+     "vendor": "Anthropic",
+     "category": "search",
+     "status": "allow",
+     "matchedGroup": "*"
+    },
+    {
+     "id": "anthropic-ai",
+     "label": "anthropic-ai",
+     "vendor": "Anthropic",
+     "category": "training",
+     "status": "allow",
+     "matchedGroup": "*"
+    },
+    {
+     "id": "perplexitybot",
+     "label": "PerplexityBot",
+     "vendor": "Perplexity",
+     "category": "search",
+     "status": "allow",
+     "matchedGroup": "*"
+    },
+    {
+     "id": "perplexity-user",
+     "label": "Perplexity-User",
+     "vendor": "Perplexity",
+     "category": "assistant",
+     "status": "allow",
+     "matchedGroup": "*"
+    },
+    {
+     "id": "google-extended",
+     "label": "Google-Extended",
+     "vendor": "Google",
+     "category": "search",
+     "status": "allow",
+     "matchedGroup": "*"
+    },
+    {
+     "id": "applebot-extended",
+     "label": "Applebot-Extended",
+     "vendor": "Apple",
+     "category": "training",
+     "status": "allow",
+     "matchedGroup": "*"
+    },
+    {
+     "id": "ccbot",
+     "label": "CCBot",
+     "vendor": "Common Crawl",
+     "category": "training",
+     "status": "allow",
+     "matchedGroup": "*"
+    },
+    {
+     "id": "bytespider",
+     "label": "Bytespider",
+     "vendor": "ByteDance",
+     "category": "training",
+     "status": "allow",
+     "matchedGroup": "*"
+    },
+    {
+     "id": "amazonbot",
+     "label": "Amazonbot",
+     "vendor": "Amazon",
+     "category": "assistant",
+     "status": "allow",
+     "matchedGroup": "*"
+    },
+    {
+     "id": "meta-externalagent",
+     "label": "Meta-ExternalAgent",
+     "vendor": "Meta",
+     "category": "training",
+     "status": "allow",
+     "matchedGroup": "*"
+    },
+    {
+     "id": "cohere-ai",
+     "label": "cohere-ai",
+     "vendor": "Cohere",
+     "category": "training",
+     "status": "allow",
+     "matchedGroup": "*"
+    }
+   ],
+   "files": {
+    "llmsTxt": {
+     "found": true,
+     "status": 200,
+     "size": 75,
+     "label": "llms.txt",
+     "path": "/llms.txt",
+     "preview": "{\"contents\":null,\"status\":{\"error\":{\"code\":\"ENOTFOUND\"},\"response_time\":1}}"
+    },
+    "llmsFullTxt": {
+     "found": true,
+     "status": 200,
+     "size": 75,
+     "label": "llms-full.txt",
+     "path": "/llms-full.txt",
+     "preview": "{\"contents\":null,\"status\":{\"error\":{\"code\":\"ENOTFOUND\"},\"response_time\":1}}"
+    },
+    "aiTxt": {
+     "found": true,
+     "status": 200,
+     "size": 75,
+     "label": "ai.txt",
+     "path": "/ai.txt",
+     "preview": "{\"contents\":null,\"status\":{\"error\":{\"code\":\"ENOTFOUND\"},\"response_time\":1}}"
+    },
+    "aiPlugin": {
+     "found": true,
+     "status": 200,
+     "size": 75,
+     "label": "ai-plugin.json",
+     "path": "/.well-known/ai-plugin.json",
+     "preview": "{\"contents\":null,\"status\":{\"error\":{\"code\":\"ENOTFOUND\"},\"response_time\":1}}"
+    },
+    "mcp": {
+     "found": true,
+     "status": 200,
+     "size": 75,
+     "label": "mcp.json",
+     "path": "/.well-known/mcp.json",
+     "preview": "{\"contents\":null,\"status\":{\"error\":{\"code\":\"ENOTFOUND\"},\"response_time\":1}}"
+    },
+    "securityTxt": {
+     "found": true,
+     "status": 200,
+     "size": 75,
+     "label": "security.txt",
+     "path": "/.well-known/security.txt",
+     "preview": "{\"contents\":null,\"status\":{\"error\":{\"code\":\"ENOTFOUND\"},\"response_time\":1}}"
+    }
+   },
+   "schema": {
+    "hits": [],
+    "all": []
+   },
+   "mcp": {
+    "plugin": {
+     "found": true,
+     "status": 200,
+     "size": 75,
+     "label": "ai-plugin.json",
+     "path": "/.well-known/ai-plugin.json",
+     "preview": "{\"contents\":null,\"status\":{\"error\":{\"code\":\"ENOTFOUND\"},\"response_time\":1}}",
+     "endpoints": []
+    },
+    "mcp": {
+     "found": true,
+     "status": 200,
+     "size": 75,
+     "label": "mcp.json",
+     "path": "/.well-known/mcp.json",
+     "preview": "{\"contents\":null,\"status\":{\"error\":{\"code\":\"ENOTFOUND\"},\"response_time\":1}}",
+     "endpoints": []
+    }
+   },
+   "robotsParsed": {
+    "groupCount": 1,
+    "sitemaps": [
+     "https://old.test/sitemap.xml"
+    ]
+   }
+  },
+  "extras": {
+   "robotsTxt": true,
+   "sitemap": true
+  },
+  "categories": {
+   "onpage": {
+    "score": 43,
+    "details": [
+     {
+      "label": "Title too short (8)",
+      "score": 7,
+      "max": 15,
+      "status": "warn"
+     },
+     {
+      "label": "Meta description missing",
+      "score": 0,
+      "max": 12,
+      "status": "fail"
+     },
+     {
+      "label": "Single H1 present",
+      "score": 12,
+      "max": 12,
+      "status": "pass"
+     },
+     {
+      "label": "Heading hierarchy weak",
+      "score": 2,
+      "max": 8,
+      "status": "fail"
+     },
+     {
+      "label": "Alt coverage only 50%",
+      "score": 2,
+      "max": 10,
+      "status": "fail"
+     },
+     {
+      "label": "Canonical tag present",
+      "score": 6,
+      "max": 6,
+      "status": "pass"
+     },
+     {
+      "label": "Open Graph missing",
+      "score": 0,
+      "max": 8,
+      "status": "fail"
+     },
+     {
+      "label": "Twitter Card missing",
+      "score": 0,
+      "max": 5,
+      "status": "warn"
+     },
+     {
+      "label": "Very few internal links (1)",
+      "score": 1,
+      "max": 8,
+      "status": "fail"
+     },
+     {
+      "label": "No external citations",
+      "score": 2,
+      "max": 4,
+      "status": "warn"
+     },
+     {
+      "label": "Language set: en",
+      "score": 4,
+      "max": 4,
+      "status": "pass"
+     },
+     {
+      "label": "Missing favicon",
+      "score": 0,
+      "max": 4,
+      "status": "warn"
+     },
+     {
+      "label": "No structured data",
+      "score": 0,
+      "max": 4,
+      "status": "warn"
+     },
+     {
+      "label": "Clean URL structure",
+      "score": 4,
+      "max": 4,
+      "status": "pass"
+     },
+     {
+      "label": "Title aligns with H1",
+      "score": 4,
+      "max": 4,
+      "status": "pass"
+     },
+     {
+      "label": "Descriptive anchor text",
+      "score": 4,
+      "max": 4,
+      "status": "pass"
+     }
+    ],
+    "raw": 48,
+    "max": 112
+   },
+   "technical": {
+    "score": 83,
+    "details": [
+     {
+      "label": "HTTPS enabled",
+      "score": 15,
+      "max": 15,
+      "status": "pass"
+     },
+     {
+      "label": "Mobile viewport meta",
+      "score": 12,
+      "max": 12,
+      "status": "pass"
+     },
+     {
+      "label": "Indexable & followable",
+      "score": 12,
+      "max": 12,
+      "status": "pass"
+     },
+     {
+      "label": "HTML 1KB (lean)",
+      "score": 10,
+      "max": 10,
+      "status": "pass"
+     },
+     {
+      "label": "Fetched in 0.00s",
+      "score": 10,
+      "max": 10,
+      "status": "pass"
+     },
+     {
+      "label": "0 script tags",
+      "score": 6,
+      "max": 6,
+      "status": "pass"
+     },
+     {
+      "label": "No mixed content",
+      "score": 8,
+      "max": 8,
+      "status": "pass"
+     },
+     {
+      "label": "No WebP/AVIF used",
+      "score": 1,
+      "max": 5,
+      "status": "warn"
+     },
+     {
+      "label": "Few images",
+      "score": 3,
+      "max": 4,
+      "status": "info"
+     },
+     {
+      "label": "No hreflang (single locale)",
+      "score": 2,
+      "max": 4,
+      "status": "info"
+     },
+     {
+      "label": "No render-blocking scripts",
+      "score": 6,
+      "max": 6,
+      "status": "pass"
+     },
+     {
+      "label": "0/2 images sized",
+      "score": 2,
+      "max": 6,
+      "status": "warn"
+     },
+     {
+      "label": "No preconnect/preload hints",
+      "score": 2,
+      "max": 4,
+      "status": "info"
+     },
+     {
+      "label": "target=_blank links safe",
+      "score": 4,
+      "max": 4,
+      "status": "pass"
+     },
+     {
+      "label": "No third-party scripts",
+      "score": 3,
+      "max": 4,
+      "status": "info"
+     },
+     {
+      "label": "PSI unavailable — heuristic only",
+      "score": 7,
+      "max": 14,
+      "status": "info"
+     }
+    ],
+    "raw": 103,
+    "max": 124
+   },
+   "content": {
+    "score": 41,
+    "details": [
+     {
+      "label": "142 words (very thin)",
+      "score": 2,
+      "max": 20,
+      "status": "fail"
+     },
+     {
+      "label": "Flesch 90",
+      "score": 10,
+      "max": 15,
+      "status": "warn"
+     },
+     {
+      "label": "Modest vocabulary",
+      "score": 6,
+      "max": 10,
+      "status": "warn"
+     },
+     {
+      "label": "Heading rhythm off",
+      "score": 5,
+      "max": 10,
+      "status": "warn"
+     },
+     {
+      "label": "2 images",
+      "score": 6,
+      "max": 10,
+      "status": "warn"
+     },
+     {
+      "label": "Top term density 14.1% (stuffed)",
+      "score": 3,
+      "max": 10,
+      "status": "fail"
+     },
+     {
+      "label": "Lightly sectioned",
+      "score": 5,
+      "max": 10,
+      "status": "warn"
+     },
+     {
+      "label": "Avg 6.8 w/sentence",
+      "score": 2,
+      "max": 5,
+      "status": "warn"
+     },
+     {
+      "label": "No date markers",
+      "score": 4,
+      "max": 10,
+      "status": "warn"
+     },
+     {
+      "label": "Wall-of-text risk",
+      "score": 2,
+      "max": 10,
+      "status": "fail"
+     },
+     {
+      "label": "No FAQ section",
+      "score": 2,
+      "max": 5,
+      "status": "info"
+     }
+    ],
+    "raw": 47,
+    "max": 115
+   },
+   "offpage": {
+    "score": 45,
+    "details": [
+     {
+      "label": "No social presence detected",
+      "score": 0,
+      "max": 25,
+      "status": "fail"
+     },
+     {
+      "label": "Generic TLD",
+      "score": 8,
+      "max": 15,
+      "status": "info"
+     },
+     {
+      "label": "robots.txt found",
+      "score": 8,
+      "max": 8,
+      "status": "pass"
+     },
+     {
+      "label": "Sitemap discovered",
+      "score": 7,
+      "max": 7,
+      "status": "pass"
+     },
+     {
+      "label": "No brand entity markup",
+      "score": 4,
+      "max": 10,
+      "status": "warn"
+     },
+     {
+      "label": "No outbound citations",
+      "score": 0,
+      "max": 10,
+      "status": "fail"
+     },
+     {
+      "label": "Weak E-E-A-T markers",
+      "score": 3,
+      "max": 10,
+      "status": "warn"
+     },
+     {
+      "label": "Secure & clean",
+      "score": 10,
+      "max": 10,
+      "status": "pass"
+     },
+     {
+      "label": "Open for indexing",
+      "score": 5,
+      "max": 5,
+      "status": "pass"
+     }
+    ],
+    "raw": 45,
+    "max": 100
+   }
+  },
+  "composite": 55,
+  "grade": "D",
+  "_rawHtml": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Old site</title><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><link rel=\"canonical\" href=\"https://old.test/\"></head><body><h1>Old site</h1><h2>Lessons</h2><p>We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. We teach new drivers on quiet roads. </p><img src=\"/a.jpg\"><img src=\"/b.jpg\" alt=\"A car\"><a href=\"/prices\">Prices</a></body></html>",
+  "_actions": [
+   {
+    "priority": "P0",
+    "category": "Content",
+    "title": "Address thin content",
+    "problem": "Only 142 words — thin pages rarely rank for competitive terms.",
+    "fix": "Expand to 800–1500 words covering search intent, FAQs, and related entities.",
+    "steps": [
+     "Map search intent for target query",
+     "Outline 6–10 sub-topics",
+     "Write to 1000+ words",
+     "Add FAQ section with schema"
+    ],
+    "effort": "1 day",
+    "impact": 90,
+    "quickwin": false
+   },
+   {
+    "priority": "P0",
+    "category": "On-Page",
+    "title": "Write a meta description",
+    "problem": "No meta description — Google will auto-extract, often poorly.",
+    "fix": "Add a 140–160 char description with primary keyword and a CTA.",
+    "steps": [
+     "Draft in 155 chars",
+     "Include keyword + benefit + CTA",
+     "Add <meta name=\"description\" content=\"...\"> in <head>"
+    ],
+    "effort": "20 min",
+    "impact": 85,
+    "quickwin": true
+   },
+   {
+    "priority": "P1",
+    "category": "On-Page",
+    "title": "Add alt attributes to images",
+    "problem": "Only 50% of 2 images have alt text.",
+    "fix": "Add descriptive alt text — keyword-rich where natural, empty for decorative.",
+    "steps": [
+     "List all images missing alt",
+     "Write 5–12 word descriptions",
+     "Mark decorative images alt=\"\""
+    ],
+    "effort": "1–2 hrs",
+    "impact": 75,
+    "quickwin": false
+   },
+   {
+    "priority": "P1",
+    "category": "On-Page",
+    "title": "Add JSON-LD structured data",
+    "problem": "No structured data — missing rich result eligibility.",
+    "fix": "Add Organization + WebSite + (page-type) schema as JSON-LD.",
+    "steps": [
+     "Pick relevant schema.org types",
+     "Generate JSON-LD blocks",
+     "Validate with Rich Results Test"
+    ],
+    "effort": "2 hrs",
+    "impact": 75,
+    "quickwin": false
+   },
+   {
+    "priority": "P1",
+    "category": "On-Page",
+    "title": "Improve internal linking",
+    "problem": "Only 1 internal links — orphans hurt crawl & link equity.",
+    "fix": "Add 5–15 contextual internal links to related pages.",
+    "steps": [
+     "Identify related pages",
+     "Add contextual in-content links",
+     "Audit anchor text diversity"
+    ],
+    "effort": "2 hrs",
+    "impact": 70,
+    "quickwin": false
+   },
+   {
+    "priority": "P1",
+    "category": "Technical",
+    "title": "Set explicit image dimensions",
+    "problem": "2 of 2 images lack width/height — a leading cause of layout shift (CLS).",
+    "fix": "Add width and height attributes (or CSS aspect-ratio) to every image to reserve layout space.",
+    "steps": [
+     "Add width & height to <img>",
+     "Or set CSS aspect-ratio",
+     "Re-measure CLS in PageSpeed Insights"
+    ],
+    "effort": "1–2 hrs",
+    "impact": 70,
+    "quickwin": false
+   },
+   {
+    "priority": "P2",
+    "category": "On-Page",
+    "title": "Expand the title tag",
+    "problem": "Title is only 8 chars — wasted SERP real estate.",
+    "fix": "Extend to 50–60 chars with a modifier (year, city, value-prop).",
+    "steps": [
+     "Add geographic or value modifier",
+     "Test in SERP simulator"
+    ],
+    "effort": "15 min",
+    "impact": 65,
+    "quickwin": true
+   },
+   {
+    "priority": "P2",
+    "category": "AI Readiness",
+    "title": "Add LLM-citable structured data",
+    "problem": "No LLM-friendly schema types detected (Article, FAQPage, HowTo, Product, Organization, ...). Without structured data, LLMs have less confidence quoting and attributing your content.",
+    "fix": "Add JSON-LD schema appropriate to each page type — Article for posts, FAQPage for FAQs, Product for catalog pages, Organization at the site level.",
+    "steps": [
+     "Pick a schema for your most-trafficked page types",
+     "Generate JSON-LD blocks",
+     "Validate with Google’s Rich Results Test",
+     "Add to the page <head>"
+    ],
+    "effort": "2–3 hrs",
+    "impact": 65,
+    "quickwin": false
+   },
+   {
+    "priority": "P2",
+    "category": "On-Page",
+    "title": "Complete Open Graph tags",
+    "problem": "Only 0/4 core OG tags — social shares look broken.",
+    "fix": "Add og:title, og:description, og:image (1200×630), og:type.",
+    "steps": [
+     "Add missing og:* meta tags",
+     "Use 1200×630 og:image",
+     "Validate with Facebook Sharing Debugger"
+    ],
+    "effort": "30 min",
+    "impact": 60,
+    "quickwin": true
+   },
+   {
+    "priority": "P2",
+    "category": "Off-Page",
+    "title": "Build social channel presence",
+    "problem": "Only 0 social channels linked — weak brand entity signal.",
+    "fix": "Link to active social profiles in footer and add sameAs in Organization schema.",
+    "steps": [
+     "Audit active channels",
+     "Link in footer",
+     "Add sameAs[] to Organization JSON-LD"
+    ],
+    "effort": "1 hr",
+    "impact": 55,
+    "quickwin": false
+   },
+   {
+    "priority": "P2",
+    "category": "Off-Page",
+    "title": "Add author / authorship signals",
+    "problem": "No author meta or Person schema — weak E-E-A-T, which Google weighs heavily for YMYL and expertise topics.",
+    "fix": "Add visible bylines, an author bio, and Article+Person JSON-LD with author details.",
+    "steps": [
+     "Add a visible author byline",
+     "Create author bio pages",
+     "Add author to Article JSON-LD"
+    ],
+    "effort": "2 hrs",
+    "impact": 55,
+    "quickwin": false
+   },
+   {
+    "priority": "P3",
+    "category": "Technical",
+    "title": "Add a Content Security Policy",
+    "problem": "No CSP detected — without one the page is more exposed to XSS and content injection.",
+    "fix": "Define a CSP via HTTP header (preferred) or a <meta http-equiv> tag, starting in Report-Only mode.",
+    "steps": [
+     "Inventory script/style/image origins",
+     "Draft a CSP in Report-Only mode",
+     "Monitor violations, then enforce"
+    ],
+    "effort": "1 day",
+    "impact": 45,
+    "quickwin": false
+   },
+   {
+    "priority": "P3",
+    "category": "On-Page",
+    "title": "Add Twitter Card tags",
+    "problem": "No twitter:card — Twitter (X) shares render as plain links.",
+    "fix": "Add twitter:card, twitter:title, twitter:description, twitter:image.",
+    "steps": [
+     "Add twitter:* meta tags",
+     "Validate with Twitter Card Validator"
+    ],
+    "effort": "20 min",
+    "impact": 40,
+    "quickwin": true
+   },
+   {
+    "priority": "P3",
+    "category": "Technical",
+    "title": "Add a web app manifest",
+    "problem": "No manifest.json — blocks installability and richer mobile presentation.",
+    "fix": "Add a manifest with name, icons, theme_color, and display, linked via <link rel=\"manifest\">.",
+    "steps": [
+     "Create manifest.json",
+     "Reference it in <head>",
+     "Add maskable icons"
+    ],
+    "effort": "1 hr",
+    "impact": 35,
+    "quickwin": false
+   },
+   {
+    "priority": "P3",
+    "category": "On-Page",
+    "title": "Add an Apple touch icon",
+    "problem": "No apple-touch-icon — iOS home-screen bookmarks show a blurry screenshot instead of your brand mark.",
+    "fix": "Add a 180×180 apple-touch-icon link in <head>.",
+    "steps": [
+     "Export a 180×180 PNG icon",
+     "Add <link rel=\"apple-touch-icon\">"
+    ],
+    "effort": "15 min",
+    "impact": 25,
+    "quickwin": true
+   },
+   {
+    "priority": "P3",
+    "category": "AI Readiness",
+    "title": "Training-data scrapers wide open",
+    "problem": "8 training-class crawlers (GPTBot, ClaudeBot, anthropic-ai, Applebot-Extended, ...) have no rules in robots.txt. If you want to opt out of LLM training, add Disallow: / for these.",
+    "fix": "Decide on your training-data policy; add User-agent rules in robots.txt for the bots you wish to exclude.",
+    "steps": [
+     "Document your training-data policy",
+     "For each excluded bot, add User-agent: <Bot> + Disallow: /",
+     "Verify with the vendor’s docs"
+    ],
+    "effort": "20 min",
+    "impact": 25,
+    "quickwin": false
+   }
+  ]
+ }
+}
