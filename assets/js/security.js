@@ -323,10 +323,10 @@
     const out = [];
     if (!headersMap || headersMap.size === 0) {
       out.push({
-        kind: 'header', id: 'no-headers', severity: 'P2', status: 'warn',
-        title: 'No response headers retrieved', evidence: 'all proxy endpoints returned 0 headers — header analysis skipped',
-        why: 'CORS proxies sometimes strip response headers (especially Set-Cookie and Server). Verify directly via curl -I for ground truth.',
-        fix: 'Re-run with a different CORS proxy in Advanced Options.',
+        kind: 'header', id: 'no-headers', severity: null, status: 'info',
+        title: 'Security headers not checked', evidence: 'none of the relays passed the site’s headers on',
+        why: 'This says nothing about the site itself. To see its headers, run curl -I with the page’s address in a terminal.',
+        fix: 'Try the scan again later.',
       });
       return out;
     }
@@ -406,7 +406,10 @@
       const res = p._res;
       const found = !!res?.ok && p.confirm(res.text || '');
       let status, severity = null, evidence;
-      if (p.positive) {
+      if (!res?.status) {
+        status = 'info';
+        evidence = 'couldn’t be checked';
+      } else if (p.positive) {
         status = found ? 'pass' : 'info';
         evidence = found ? `HTTP ${res.status} · ${res.size} bytes` : `not present (HTTP ${res?.status || 0})`;
         if (!found) severity = 'P3';
@@ -509,7 +512,7 @@
     const probe = (u) => A._probe(u, proxyKey);
 
     onProgress({ phase: 'headers', msg: 'Fetching response headers…' });
-    const headersResult = await A._fetchHeaders(audit.url, proxyKey);
+    const headersResult = await A._fetchHeaders(audit.url);
 
     onProgress({ phase: 'paths', msg: 'Probing exposed paths…' });
     const isWp = !!audit.signals?.wordpress?.isWordPress;
@@ -531,7 +534,7 @@
         via: headersResult.via,
         status: headersResult.status,
         count: headersResult.headers?.size || 0,
-        findings: checkHeaders(headersResult.headers),
+        findings: checkHeaders(headersResult.ok ? headersResult.headers : null),
       },
       paths: pathResults,
       wp,

@@ -21,6 +21,7 @@
   const state = {
     target: null,
     comps: [],
+    skipped: [],    // competitors that couldn't be read: { url, reason }
     actions: [],
     site: null,
     security: null, // per-audit security scan result (cleared on each new audit)
@@ -104,73 +105,76 @@
   }
 
   // ── Audit run ───────────────────────────────────────────────
+  // Returns true once a fresh report is on screen, and false otherwise.
   async function runAudit() {
-    if (state.running) return;
+    if (state.running) return false;
     const targetInput = val('target-url');
-    if (!targetInput) { toast('Enter a target URL', 'err'); return; }
+    if (!targetInput) { toast('Enter a target URL', 'err'); return false; }
     const targetUrl = A.normalizeUrl(targetInput);
-    if (!targetUrl) { toast('Invalid URL', 'err'); return; }
-
-    const compUrls = Array.from(document.querySelectorAll('.competitor-url'))
-      .map((i) => i.value.trim()).filter(Boolean).map((u) => A.normalizeUrl(u)).filter(Boolean).slice(0, 5);
-
-    const settings = getSettings();
-    const proxyKey = document.getElementById('cors-proxy').value;
-    const perfSource = document.getElementById('perf-source').value;
-    const useFinalPsi = perfSource === 'psi';
-    const auditDepth = document.getElementById('audit-depth').value;
-    const crawlMax = parseInt(document.getElementById('crawl-max').value, 10) || 75;
+    if (!targetUrl) { toast('Invalid URL', 'err'); return false; }
 
     state.running = true;
     document.getElementById('run-audit').disabled = true;
     setStatus('busy', 'Running audit');
     document.getElementById('progress-panel').hidden = false;
     document.getElementById('report').hidden = true;
+    document.getElementById('audit-error').hidden = true;
     resetProgress();
     progress(2, `Audit started · target: ${targetUrl}`, 'busy');
 
-    const targets = [{ url: targetUrl, label: 'target' }, ...compUrls.map((u) => ({ url: u, label: 'competitor' }))];
-    const total = targets.length;
-    const results = [];
-    let targetError = null;
+    try {
+      await auditAndReport(targetUrl);
+      return true;
+    } catch (e) {
+      showAuditError(targetUrl, e);
+      return false;
+    } finally {
+      // Whatever happened, the next audit must be able to start.
+      document.getElementById('progress-panel').hidden = true;
+      document.getElementById('run-audit').disabled = false;
+      state.running = false;
+    }
+  }
 
-    for (let i = 0; i < targets.length; i++) {
-      const t = targets[i];
+  async function auditAndReport(targetUrl) {
+    const compUrls = Array.from(document.querySelectorAll('.competitor-url'))
+      .map((i) => i.value.trim()).filter(Boolean).map((u) => A.normalizeUrl(u)).filter(Boolean).slice(0, 5);
+    const settings = getSettings();
+    const proxyKey = document.getElementById('cors-proxy').value;
+    const useFinalPsi = document.getElementById('perf-source').value === 'psi';
+    const auditDepth = document.getElementById('audit-depth').value;
+    const crawlMax = parseInt(document.getElementById('crawl-max').value, 10) || 75;
+
+    const total = 1 + compUrls.length;
+    const auditOne = async (url, i, extra) => {
       const base = 2 + (i / total) * 90;
-      progress(base, `[${i + 1}/${total}] Fetching ${t.url}`, 'busy');
+      progress(base, `[${i + 1}/${total}] Fetching ${url}`, 'busy');
+      const audit = await A.auditSite(url, {
+        proxy: proxyKey,
+        psiKey: settings.psiKey,
+        usePsi: useFinalPsi,
+        ...extra,
+        onProgress: ({ msg }) => progress(base + 1, `   ${msg}`, 'busy'),
+      });
+      progress(base + (90 / total), `   ✓ ${url} scored ${audit.composite} (${audit.grade})`, 'done');
+      return audit;
+    };
+
+    // Without the target there is no report, so a failure here ends the audit.
+    const target = await auditOne(targetUrl, 0);
+
+    const comps = [];
+    const skipped = [];
+    for (let i = 0; i < compUrls.length; i++) {
       try {
-        const audit = await A.auditSite(t.url, {
-          proxy: proxyKey,
-          psiKey: settings.psiKey,
-          usePsi: useFinalPsi,
-          onProgress: ({ msg }) => progress(base + 1, `   ${msg}`, 'busy'),
-        });
-        results.push(audit);
-        progress(base + (90 / total), `   ✓ ${t.url} scored ${audit.composite} (${audit.grade})`, 'done');
+        comps.push(await auditOne(compUrls[i], i + 1, { aiReadiness: false }));
       } catch (e) {
-        // Prefer the classifier's friendly summary over the raw chain trace.
-        const headline = e.friendly || e.message;
-        progress(base + (90 / total), `   ✕ ${t.url} failed: ${headline}`, 'fail');
-        if (e.hint) progress(base + (90 / total), `     ↳ ${e.hint}`, 'warn');
-        if (e.attemptsDetail) progress(base + (90 / total), `     ↳ proxy attempts: ${e.attemptsDetail}`, 'busy');
-        if (t.label === 'target') targetError = e;
-        results.push(null);
+        skipped.push({ url: compUrls[i], reason: e.friendly || e.message });
+        progress(2 + ((i + 2) / total) * 90, `   ✕ ${compUrls[i]} skipped: ${e.friendly || e.message}`, 'fail');
       }
     }
 
     progress(95, 'Generating action plan', 'busy');
-    const target = results[0];
-    if (!target) {
-      setStatus('err', 'Target failed');
-      document.getElementById('run-audit').disabled = false;
-      state.running = false;
-      const msg = targetError?.friendly
-        ? `${targetError.friendly}${targetError.hint ? ' — ' + targetError.hint : ''}`
-        : 'Target audit failed — try a different CORS proxy in Advanced.';
-      toast(msg, 'err');
-      return;
-    }
-    const comps = results.slice(1).filter(Boolean);
     const actions = A.generateActions(target);
     target._actions = actions; // so history snapshot stores action counts
 
@@ -187,6 +191,7 @@
 
     state.target = target;
     state.comps = comps;
+    state.skipped = skipped;
     state.actions = actions;
     state.site = null;
     state.security = null; // drop the previous run's security scan
@@ -232,11 +237,26 @@
     progress(100, 'Rendering report', 'done');
     renderReport();
     document.getElementById('report').hidden = false;
-    document.getElementById('progress-panel').hidden = true;
-    setStatus('', `Done · ${target.composite}/${100}`);
-    state.running = false;
-    document.getElementById('run-audit').disabled = false;
+    document.getElementById('report').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setStatus('', `Done · ${target.composite}/100`);
     R.renderLastRunMeta(target);
+  }
+
+  // Say why there is no report, in the page rather than in a passing toast.
+  function showAuditError(url, e) {
+    document.getElementById('report').hidden = true;
+    document.getElementById('audit-error-title').textContent = `Couldn’t audit ${A.domainOf(url)}`;
+    document.getElementById('audit-error-reason').textContent = e.friendly || 'Something went wrong inside SERPSCOPE, not on the site.';
+    document.getElementById('audit-error-hint').textContent = e.hint || 'Try running the audit again.';
+    const lines = e.attempts ? e.attempts.map(A.describeAttempt) : [e.message];
+    document.getElementById('audit-error-details').replaceChildren(...lines.map((line) => {
+      const li = document.createElement('li');
+      li.textContent = line;
+      return li;
+    }));
+    document.getElementById('audit-error').hidden = false;
+    setStatus('err', 'Audit failed');
+    if (!e.friendly) console.error(e);
   }
 
   function stripForStorage(audit) {
@@ -254,6 +274,7 @@
     R.renderScorecards(target);
     R.renderCompetitorChart(target, comps, 'radar');
     R.renderRankTable(target, comps);
+    renderSkipped();
 
     // Lighthouse / performance deep-dive
     const P = SS.perf;
@@ -310,8 +331,13 @@
       const compsMoz = comps.map((c) => c.moz).filter(Boolean);
       SS.moz.renderPanel(target.moz, compsMoz);
     }
+  }
 
-    document.getElementById('report').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  function renderSkipped() {
+    const note = document.getElementById('comp-skipped');
+    note.hidden = !state.skipped.length;
+    note.textContent = 'Left out because they couldn’t be read: '
+      + state.skipped.map((c) => `${A.domainOf(c.url)} (${c.reason.replace(/\.$/, '')})`).join(', ') + '.';
   }
 
   // Load a historical audit snapshot into the dashboard view.
@@ -319,13 +345,15 @@
     if (!audit) return;
     state.target = audit;
     state.comps = audit._comps || [];
+    state.skipped = [];
     state.actions = A.generateActions(audit);
     state.site = null; // historical snapshots don't carry crawl data
     state.security = null;
     switchView('dashboard');
     renderReport();
     document.getElementById('report').hidden = false;
-    document.getElementById('progress-panel').hidden = true;
+    document.getElementById('audit-error').hidden = true;
+    document.getElementById('report').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function loadLastReport() {
@@ -378,7 +406,8 @@
       actions: state.actions,
       generated: new Date().toISOString(),
     };
-    downloadBlob(JSON.stringify(data, null, 2), `serpscope-${state.target.host}-${Date.now()}.json`, 'application/json');
+    const withoutSource = (key, value) => (key === '_rawHtml' ? undefined : value);
+    downloadBlob(JSON.stringify(data, withoutSource, 2), `serpscope-${state.target.host}-${Date.now()}.json`, 'application/json');
   }
 
   function exportCSV() {
@@ -518,14 +547,14 @@
   }
 
   async function checkDueSchedules() {
-    const due = SCH.listDue();
-    if (!due.length) return;
-    for (const s of due) {
+    for (const s of SCH.listDue()) {
+      if (state.running) return; // still due at the next check
       try {
         document.getElementById('target-url').value = s.url;
         document.querySelectorAll('.competitor-url').forEach((i, ix) => { i.value = s.comps[ix] || ''; });
-        await runAudit();
-        if (s.emails?.length && state.target) {
+        // Without a fresh report, state.target is still the previous site's.
+        if (!(await runAudit())) throw new Error(document.getElementById('audit-error-reason').textContent || 'the audit didn’t finish');
+        if (s.emails?.length) {
           const m = E.buildReportEmail(state.target, state.comps, state.actions, { attachJson: true });
           for (const r of s.emails) await E.sendEmail({ to: r, subject: m.subject, message: m.message });
         }

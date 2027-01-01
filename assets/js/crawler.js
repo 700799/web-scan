@@ -173,7 +173,7 @@
       } else {
         try {
           audit = await A().auditSite(u, {
-            proxy, usePsi: false, fetchMoz: false, probeRobots: false,
+            proxy, usePsi: false, fetchMoz: false, probeRobots: false, aiReadiness: false,
             onProgress: () => {},
           });
         } catch (e) {
@@ -246,6 +246,7 @@
     const ranked = pages.slice().sort((a, b) => (a.composite || 0) - (b.composite || 0));
 
     return {
+      pages,
       pageCount: pages.length,
       avgComposite: pages.length ? Math.round(sumComposite / pages.length) : 0,
       duplicateTitles: dups(byTitle),

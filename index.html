@@ -170,6 +170,16 @@
     <ul class="progress-log" id="progress-log"></ul>
   </div>
 
+  <!-- Why the last audit has no report -->
+  <div class="panel audit-error" id="audit-error" role="alert" hidden>
+    <h3 id="audit-error-title"></h3>
+    <p><strong id="audit-error-reason"></strong> <span id="audit-error-hint"></span></p>
+    <details>
+      <summary>Technical details</summary>
+      <ul id="audit-error-details"></ul>
+    </details>
+  </div>
+
   <!-- ───── REPORT ───── -->
   <div id="report" hidden>
 
@@ -188,7 +198,7 @@
           <div class="kpi">
             <div class="kpi-label">Rank vs. Set</div>
             <div class="kpi-value" id="kpi-rank">—</div>
-            <div class="kpi-delta muted">of 6 sites</div>
+            <div class="kpi-delta muted" id="kpi-rank-of"></div>
           </div>
           <div class="kpi">
             <div class="kpi-label">Critical Issues</div>
@@ -243,6 +253,7 @@
           <button class="tab" data-chart="matrix">Matrix</button>
         </div>
       </div>
+      <p class="muted" id="comp-skipped" hidden></p>
       <div class="comparison-grid">
         <div class="chart-wrap"><canvas id="competitor-chart"></canvas></div>
         <div class="rank-table-wrap">

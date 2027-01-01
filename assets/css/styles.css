@@ -293,6 +293,15 @@ textarea { font-family: var(--mono); font-size: 12.5px; resize: vertical; }
 .progress-log li.fail { color: var(--danger); border-left-color: var(--danger); }
 .progress-log li::before { content: '› '; opacity: 0.5; }
 
+/* === Audit error === */
+.audit-error { border-left: 3px solid var(--danger); }
+.audit-error h3 { text-transform: none; letter-spacing: 0; font-size: 16px; color: var(--text); margin-bottom: 6px; }
+.audit-error p { margin: 0; color: var(--text-dim); max-width: 75ch; }
+.audit-error strong { color: var(--text); font-weight: 600; }
+.audit-error details { margin-top: 12px; font-size: 12.5px; color: var(--text-dim); }
+.audit-error summary { cursor: pointer; }
+.audit-error ul { margin: 8px 0 0; padding-left: 18px; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+
 /* === Report hero === */
 .report-hero {
   display: grid;

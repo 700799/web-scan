@@ -107,6 +107,7 @@
     // Deep copy via JSON then drop expensive fields.
     let copy;
     try { copy = JSON.parse(JSON.stringify(audit)); } catch { return null; }
+    delete copy._rawHtml; // the page source, needed only while the report is open
     // Drop base64 screenshots & filmstrip
     if (copy.lighthouse?.mobile?.screenshots) copy.lighthouse.mobile.screenshots = null;
     if (copy.lighthouse?.desktop?.screenshots) copy.lighthouse.desktop.screenshots = null;

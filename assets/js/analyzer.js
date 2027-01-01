@@ -9,25 +9,49 @@
   'use strict';
 
   // ── CORS proxies ────────────────────────────────────────────
-  // Each proxy is tried in order. We accept that any one of them
-  // can rate-limit, time out, or refuse a given upstream — so the
-  // fetch layer below transparently retries the next proxy until
-  // we get a usable response.
+  // A browser can't read other websites directly, so pages come through free
+  // public relays. Each one reports the site's answer in its own way, so
+  // `read` turns every reply into one shape:
+  //
+  //   { from, status, body, type, error }
+  //     from 'site'     the audited site answered; `status` is its own status
+  //     from 'relay'    the relay failed, which says nothing about the site
+  //     from 'unclear'  an error that could have come from either one
+  const SITE_FAULTS = /^(ENOTFOUND|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ETIMEDOUT)$|CERT|SIGNATURE|^ERR_(TLS|SSL)/;
   const PROXIES = {
     allorigins: {
       label: 'allorigins.win',
-      build: (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
-      headers: {},
+      // /get, not /raw: when a site returns an error, /raw answers 200 with an
+      // empty body, so a blocked or missing page looks like a blank one.
+      build: (u) => `https://api.allorigins.win/get?disableCache=true&url=${encodeURIComponent(u)}`,
+      async read(r) {
+        if (!r.ok) return { from: 'relay', status: r.status };
+        const j = await r.json();
+        const s = j?.status || {};
+        if (!s.http_code) {
+          const error = s.error?.code || 'no answer';
+          return { from: SITE_FAULTS.test(error) ? 'site' : 'unclear', status: 0, error };
+        }
+        return { from: 'site', status: s.http_code, body: j.contents || '', type: s.content_type || '' };
+      },
     },
     corsproxy: {
       label: 'corsproxy.io',
       build: (u) => `https://corsproxy.io/?${encodeURIComponent(u)}`,
-      headers: {},
+      // Passes the site's status through, but turns requests away itself too.
+      async read(r) {
+        if (!r.ok) return { from: 'unclear', status: r.status };
+        return { from: 'site', status: r.status, body: await r.text(), type: r.headers.get('content-type') || '' };
+      },
     },
     codetabs: {
       label: 'codetabs.com',
       build: (u) => `https://api.codetabs.com/v1/proxy/?quest=${encodeURIComponent(u)}`,
-      headers: {},
+      // Answers 400 whenever the site's own answer wasn't a success.
+      async read(r) {
+        if (!r.ok) return { from: r.status === 400 ? 'unclear' : 'relay', status: r.status };
+        return { from: 'site', status: 200, body: await r.text() };
+      },
     },
   };
 
@@ -55,158 +79,159 @@
   function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
   function pct(n) { return Math.round(clamp(n, 0, 100)); }
 
-  async function fetchWithTimeout(url, opts = {}, ms = 20000) {
+  // Fetch a reply and read it under one timer, so a body that stalls halfway
+  // times out too. Never cached: people re-run audits to see what changed.
+  async function fetchAndRead(url, read, ms = 20000) {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), ms);
     try {
-      const r = await fetch(url, { ...opts, signal: ctrl.signal });
-      clearTimeout(t);
-      return r;
-    } catch (e) { clearTimeout(t); throw e; }
+      return await read(await fetch(url, { signal: ctrl.signal, cache: 'no-store' }));
+    } finally { clearTimeout(t); }
   }
 
+  const failureText = (e) => (e?.name === 'AbortError' ? 'timed out' : e?.message || String(e));
+
+  // The user's preferred relay first, then the others as fallbacks.
   function orderedChain(preferred) {
-    // Move the user-preferred proxy to the front and keep the rest
-    // as fallbacks. `direct` is always last because it usually 404s
-    // on CORS, but it's worth a shot for the few sites that allow it.
     const rest = PROXY_CHAIN.filter((k) => k !== preferred);
     return preferred && PROXIES[preferred] ? [preferred, ...rest] : PROXY_CHAIN.slice();
   }
 
-  // Classify why a fetch failed. We retry on transient errors
-  // (timeout, 408, 425, 429, 5xx, network) but not on hard 4xx that
-  // would just repeat (401, 403, 404).
-  function isTransient(status, errMsg) {
-    if (status === 408 || status === 425 || status === 429) return true;
-    if (status >= 500 && status <= 599) return true;
-    if (status === 0 || status == null) return true; // network / aborted
-    if (errMsg && /abort|timeout|network|fetch|load failed|cors|tls/i.test(errMsg)) return true;
-    return false;
+  const isMissing = (status) => status === 404 || status === 410;
+  const isRefusal = (status) => [403, 406, 429, 451, 999].includes(status);
+
+  // Some firewalls answer 200 with a "prove you're human" page.
+  function isChallenge(html) {
+    return /<title>\s*(just a moment\.\.\.|attention required! \| cloudflare|pardon our interruption)/i.test(html.slice(0, 4000));
   }
 
-  // Inspect a failed proxy-chain attempt list and label what almost
-  // certainly went wrong, so callers can show a useful message instead
-  // of the raw chain trace. Returns `{ code, friendly, hint }`.
-  //
-  // Patterns recognized:
-  //   • WAF_BLOCK  — ≥1 attempt returned 403/429/451/520-525 AND ≥2 of the
-  //                  attempts look like upstream-block signals (incl. the
-  //                  400 that codetabs returns when the upstream is
-  //                  non-200). This is the Cloudflare-style block.
-  //   • ALL_TIMEOUT — every attempt aborted with no HTTP status (the site
-  //                   is too slow or silently dropping these proxies).
-  //   • PROXY_DOWN  — every attempt returned 5xx (the proxies themselves
-  //                   are misbehaving, not the upstream).
-  //   • CHAIN_FAILED — anything else (mixed failure modes).
+  // A file isn't a page, whatever its status. Trust the declared type, and
+  // look at the content only when there isn't one.
+  function isWebPage(type, body) {
+    const t = (type || '').toLowerCase();
+    if (/text\/html|application\/xhtml\+xml/.test(t)) return true;
+    if (t && !t.includes('octet-stream')) return false;
+    return /<(!doctype html|html|head|body|title|meta|main|div|h1|p)\b/i.test(body.slice(0, 5000));
+  }
+
+  // Work out why a page couldn't be read and say so in plain words. Anything
+  // the site itself said settles it; the relays' own errors are a fallback.
+  // Returns { code, friendly, hint }.
   function classifyProxyFailure(attempts) {
-    if (!attempts || !attempts.length) {
-      return { code: 'CHAIN_FAILED', friendly: 'No proxies were tried.', hint: 'Open Advanced Options and pick a CORS proxy.' };
+    const tries = attempts || [];
+    const site = tries.filter((a) => a.from === 'site');
+    const answered = (test) => site.find((a) => test(a.status));
+    const allowHint = 'Many sites block automated visitors. If this one is yours, allow the relay in your firewall or bot protection'
+      + (tries.some((a) => a.proxy === PROXIES.allorigins.label) ? ' (its user agent contains “allOrigins”)' : '') + ', then run the audit again.';
+    let a;
+
+    if (site.some((x) => x.error === 'ENOTFOUND')) {
+      return { code: 'NO_SUCH_SITE', friendly: 'No website was found at this address.', hint: 'Check the spelling of the domain.' };
     }
-    const statuses = attempts.map((a) => a.status || 0);
-    const errors = attempts.map((a) => String(a.error || '').toLowerCase());
-
-    const isBlockStatus = (s) => s === 403 || s === 429 || s === 451 || (s >= 520 && s <= 525);
-    const isBlockLike   = (s) => s === 400 || isBlockStatus(s); // codetabs 400 = upstream non-200
-    const isTimeout     = (s, e) => s === 0 && /abort|timeout|timed/.test(e);
-
-    if (statuses.some(isBlockStatus) && statuses.filter(isBlockLike).length >= 2) {
+    if ((a = site.find((x) => x.error && /CERT|SIGNATURE|TLS|SSL/.test(x.error)))) {
+      return { code: 'BAD_CERTIFICATE', friendly: `The site’s security certificate has a problem (${a.error}).`, hint: 'It may be expired, incomplete or made out to another domain. Browsers can warn visitors away until it’s fixed.' };
+    }
+    if ((a = answered(isMissing))) {
+      return { code: 'NOT_FOUND', friendly: `This page doesn’t exist. The site answered ${a.status}.`, hint: 'Check the address for typos, or audit the homepage instead.' };
+    }
+    if (answered((s) => s === 401)) {
+      return { code: 'NEEDS_LOGIN', friendly: 'This page needs a login. The site answered 401.', hint: 'Search engines can’t read it either. Audit a public page instead.' };
+    }
+    if ((a = site.find((x) => x.challenge || isRefusal(x.status)))) {
       return {
         code: 'WAF_BLOCK',
-        friendly: 'Site appears to block automated fetchers (likely Cloudflare or another WAF).',
-        hint:
-          'The free CORS proxies use shared datacenter IPs that the site’s edge denies. ' +
-          'Try a different (less-protected) target, or run a self-hosted CORS proxy from your own IP.',
+        friendly: a.challenge ? 'The site refused the audit and asked for proof of a human visitor.' : `The site refused the audit. It answered ${a.status}.`,
+        hint: allowHint,
       };
     }
-    if (statuses.every((s, i) => isTimeout(s, errors[i]))) {
-      return {
-        code: 'ALL_TIMEOUT',
-        friendly: 'All CORS proxies timed out before the site responded.',
-        hint: 'The site may be unusually slow or blocking these specific proxies. Try again in a minute, or switch proxy in Advanced Options.',
-      };
+    if ((a = answered((s) => s >= 500))) {
+      return { code: 'SITE_ERROR', friendly: `The site had a server error. It answered ${a.status}.`, hint: 'The fault is on the site itself, so visitors and Google may see it too. Try again in a few minutes.' };
     }
-    if (statuses.every((s) => s >= 500 && s < 600)) {
-      return {
-        code: 'PROXY_DOWN',
-        friendly: 'The free CORS proxies appear to be unavailable right now.',
-        hint: 'Try the audit again in a minute, or switch CORS proxy in Advanced Options.',
-      };
+    if ((a = site.find((x) => x.error))) {
+      return { code: 'SITE_DOWN', friendly: `The site didn’t respond (${a.error}).`, hint: 'It may be down. Open it in your browser to check, then try again.' };
     }
-    return {
-      code: 'CHAIN_FAILED',
-      friendly: 'All CORS proxies failed to fetch the page.',
-      hint: 'Try a different CORS proxy in Advanced Options, or audit a different URL on the same site.',
-    };
+    if (site.some((x) => x.ok)) {
+      return { code: 'EMPTY_PAGE', friendly: 'The site sent back an empty page.', hint: 'If it looks normal in your browser, the site may be hiding its content from automated visitors.' };
+    }
+
+    if (tries.some((x) => x.from === 'unclear' && isRefusal(x.status))) {
+      return { code: 'WAF_BLOCK', friendly: 'The site probably refused the audit.', hint: allowHint };
+    }
+    if (tries.length && tries.every((x) => x.error === 'timed out')) {
+      return { code: 'ALL_TIMEOUT', friendly: 'The page took too long to arrive through every relay.', hint: 'The site may be slow, or the relays busy. Try again in a minute.' };
+    }
+    if (tries.length && tries.every((x) => x.from === 'relay')) {
+      return { code: 'PROXY_DOWN', friendly: 'The free relay services aren’t responding right now.', hint: 'This isn’t a problem with the site. Try again in a few minutes.' };
+    }
+    return { code: 'CHAIN_FAILED', friendly: 'None of the relays could read the page.', hint: 'The site may be down, or may be refusing automated visitors. Open it in your browser to check.' };
   }
 
-  // Try the proxies in `chain` until one returns a 2xx with a body
-  // ≥ minBytes. If only smaller bodies come back, return the largest.
+  // One attempt, in words: "allorigins.win: the site answered 403".
+  function describeAttempt(a) {
+    const what = a.status || a.error || 'no answer';
+    if (a.from === 'site') {
+      if (a.challenge) return `${a.proxy}: the site asked for proof of a human visitor`;
+      if (a.error) return `${a.proxy}: couldn’t reach the site (${a.error})`;
+      return `${a.proxy}: the site answered ${a.status}${a.ok && !a.bytes ? ' with an empty page' : ''}`;
+    }
+    return a.from === 'relay' ? `${a.proxy}: the relay itself failed (${what})` : `${a.proxy}: ${what} (from the site or the relay, it doesn’t say which)`;
+  }
+
+  // Ask each relay in turn until one delivers the page. A short reply is kept
+  // in case nothing fuller turns up; an empty one never counts as a page.
   async function fetchThroughChain(url, chain, opts = {}) {
     const onTry = opts.onTry || (() => {});
     const timeoutMs = opts.timeoutMs || 18000;
     const minBytes = opts.minBytes ?? 100;
     const attempts = [];
-    let best = null; // best 2xx response seen so far, by bytes
+    let best = null;
 
     for (let i = 0; i < chain.length; i++) {
-      const key = chain[i];
-      const proxy = PROXIES[key];
+      const proxy = PROXIES[chain[i]];
       if (!proxy) continue;
-      const proxied = proxy.build(url);
-      const started = performance.now();
       onTry({ try: i + 1, of: chain.length, proxy: proxy.label, url });
+      const started = performance.now();
+      let reply;
       try {
-        const r = await fetchWithTimeout(proxied, { headers: proxy.headers }, timeoutMs);
-        const ms = performance.now() - started;
-        if (!r.ok) {
-          attempts.push({ proxy: proxy.label, status: r.status, ms });
-          continue; // try next proxy regardless — different proxies bypass different blockers
-        }
-        let html = '';
-        try { html = await r.text(); } catch (e) {
-          attempts.push({ proxy: proxy.label, status: r.status, ms, error: 'body-read' });
-          continue;
-        }
-        attempts.push({ proxy: proxy.label, status: r.status, ms, ok: true, bytes: html.length });
-        // Remember the largest valid response we've seen.
-        if (!best || html.length > best.html.length) {
-          best = { html, status: r.status, ms, via: proxy.label };
-        }
-        if (html && html.length >= minBytes) {
-          return { ok: true, html, status: r.status, ms, via: proxy.label, attempts };
-        }
-        // body too small — keep trying for a fuller response
+        reply = await fetchAndRead(proxy.build(url), proxy.read, timeoutMs);
       } catch (e) {
-        const ms = performance.now() - started;
-        const msg = e?.message || String(e);
-        attempts.push({ proxy: proxy.label, status: 0, ms, error: msg });
-        continue;
+        // A timeout could be a slow site or a slow relay.
+        reply = { from: e?.name === 'AbortError' ? 'unclear' : 'relay', status: 0, error: failureText(e) };
       }
+      const ms = performance.now() - started;
+      const body = reply.body || '';
+      const challenge = isChallenge(body);
+      const ok = reply.from === 'site' && reply.status >= 200 && reply.status < 300 && !challenge;
+      attempts.push({ proxy: proxy.label, from: reply.from, status: reply.status, error: reply.error, ms, bytes: body.length, challenge, ok });
+
+      if (ok && body.trim()) {
+        const page = { ok: true, html: body, type: reply.type || '', status: reply.status, ms, via: proxy.label, attempts };
+        if (body.length >= minBytes) return page;
+        if (!best || body.length > best.html.length) best = page;
+      }
+      // A missing page or domain is missing for everyone. Any other answer may
+      // only be about this relay, so the next one gets a turn.
+      if (reply.from === 'site' && (isMissing(reply.status) || reply.error === 'ENOTFOUND')) break;
     }
 
-    if (best) {
-      return { ok: true, html: best.html, status: best.status, ms: best.ms, via: best.via, attempts };
-    }
-    return { ok: false, status: 0, ms: 0, via: null, attempts, error: 'all proxies failed' };
+    if (best) return best;
+    return { ok: false, status: attempts.find((a) => a.from === 'site' && a.status)?.status || 0, ms: 0, via: null, attempts };
   }
 
   async function fetchPage(url, proxyKey = 'allorigins', opts = {}) {
-    const chain = orderedChain(proxyKey);
-    const res = await fetchThroughChain(url, chain, {
+    const res = await fetchThroughChain(url, orderedChain(proxyKey), {
       timeoutMs: 18000,
       minBytes: 100,
       onTry: opts.onTry,
     });
-    if (!res.ok) {
-      const detail = res.attempts.map((a) => `${a.proxy}:${a.status || a.error}`).join(' → ');
-      const cls = classifyProxyFailure(res.attempts);
-      const err = new Error(`${cls.friendly} (tried ${res.attempts.length}: ${detail})`);
-      err.code = cls.code;
-      err.friendly = cls.friendly;
-      err.hint = cls.hint;
-      err.attempts = res.attempts;
-      err.attemptsDetail = detail;
-      throw err;
+    let problem = null;
+    if (!res.ok) problem = classifyProxyFailure(res.attempts);
+    else if (!isWebPage(res.type, res.html)) {
+      const kind = res.type ? ` (${res.type.split(';')[0].trim()})` : '';
+      problem = { code: 'NOT_A_PAGE', friendly: `This address is a file${kind}, not a web page.`, hint: 'Enter the address of a page, such as the homepage.' };
+    }
+    if (problem) {
+      throw Object.assign(new Error(problem.friendly), { ...problem, status: res.status, attempts: res.attempts });
     }
     return {
       html: res.html, ms: res.ms, finalUrl: url, status: res.status,
@@ -215,7 +240,7 @@
   }
 
   async function probeHead(url, proxyKey = 'allorigins') {
-    // Probe a path via the proxy chain. Returns { ok, status, size, text }.
+    // Probe a path via the proxy chain. Returns { ok, status, size, text, type }.
     // Cap to first 2 proxies — robots.txt / sitemap probes are nice-to-have
     // and shouldn't blow the audit budget.
     const chain = orderedChain(proxyKey).slice(0, 2);
@@ -225,80 +250,68 @@
       status: res.status,
       size: res.html ? res.html.length : 0,
       text: res.html || '',
+      type: res.type || '',
       via: res.via,
     };
   }
 
-  // Fetch *response headers* via header-aware proxy endpoints. Different
-  // proxies expose headers differently — allorigins ships them inside a JSON
-  // envelope at /get, codetabs has a dedicated /headers endpoint, corsproxy
-  // passes them through directly. Returns { ok, status, headers: Map, via }.
-  // headers keys are lowercased.
-  async function fetchHeaders(url, proxyKey = 'allorigins') {
-    const order = orderedChain(proxyKey);
+  // Response headers. Only some relays pass them on, and allOrigins isn't one
+  // of them. `complete` means we're sure we saw what the site sent: without
+  // it, a missing header proves nothing.
+  const HEADER_SOURCES = {
+    codetabs: {
+      build: (u) => `https://api.codetabs.com/v1/headers/?domain=${encodeURIComponent(u)}`,
+      // A list that starts each redirect hop with its status line, either as
+      // { "HTTP/2 200": "", "Server": "nginx" } or as { name, value } pairs.
+      // Only the last hop is the page itself.
+      async read(r) {
+        const headers = new Map();
+        let status = 0;
+        const list = r.ok ? await r.json() : [];
+        (Array.isArray(list) ? list : [list]).forEach((item) => {
+          if (!item || typeof item !== 'object') return;
+          const pairs = 'name' in item && 'value' in item ? [[item.name, item.value]] : Object.entries(item);
+          if (pairs.some(([k]) => /^http\/\d/i.test(k))) headers.clear();
+          pairs.forEach(([k, v]) => {
+            const line = /^(?:http\/[\d.]+|status)\b\s*(.*)$/i.exec(String(k).trim());
+            if (line) status = parseInt((`${line[1]} ${v}`.match(/\b\d{3}\b/) || [])[0], 10) || status;
+            else headers.set(String(k).trim().toLowerCase(), String(v));
+          });
+        });
+        return { status, headers, complete: headers.size > 0 };
+      },
+    },
+    corsproxy: {
+      build: PROXIES.corsproxy.build,
+      // Browsers hide headers a relay doesn't expose, and the relay adds some
+      // of its own, so these on their own don't show that we saw the site's.
+      async read(r) {
+        const headers = new Map();
+        r.headers.forEach((v, k) => headers.set(k.toLowerCase(), v));
+        const provesNothing = /^(cache-control|content-.*|expires|last-modified|pragma|date|vary|age|server|via|nel|report-to|alt-svc|priority|connection|keep-alive|transfer-encoding|cf-.*|access-control-.*)$/;
+        return { status: r.status, headers, complete: r.ok && [...headers.keys()].some((k) => !provesNothing.test(k) || k === 'content-security-policy') };
+      },
+    },
+  };
+
+  // Fetch the site's response headers. Returns { ok, status, headers: Map, via };
+  // `ok` is false when no relay would show them, which is not the same as the
+  // site not sending them.
+  async function fetchHeaders(url) {
     const attempts = [];
-    for (const key of order) {
-      const started = performance.now();
+    for (const key of ['codetabs', 'corsproxy']) {
+      const { label } = PROXIES[key];
       try {
-        if (key === 'allorigins') {
-          const u = `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`;
-          const r = await fetchWithTimeout(u, {}, 12000);
-          const ms = performance.now() - started;
-          if (!r.ok) { attempts.push({ proxy: 'allorigins.win', status: r.status, ms }); continue; }
-          const j = await r.json();
-          const status = j?.status?.http_code || 0;
-          // allorigins surfaces response headers as a `Object` map under
-          // `status.response_headers` for /get when available.
-          const raw = j?.status?.response_headers || {};
-          const headers = new Map();
-          Object.keys(raw).forEach((k) => headers.set(k.toLowerCase(), String(raw[k])));
-          attempts.push({ proxy: 'allorigins.win', status, ms, ok: true, headerCount: headers.size });
-          return { ok: status >= 200 && status < 600, status, headers, via: 'allorigins.win', attempts };
-        }
-        if (key === 'codetabs') {
-          const u = `https://api.codetabs.com/v1/headers/?domain=${encodeURIComponent(url)}`;
-          const r = await fetchWithTimeout(u, {}, 12000);
-          const ms = performance.now() - started;
-          if (!r.ok) { attempts.push({ proxy: 'codetabs.com', status: r.status, ms }); continue; }
-          // codetabs returns an array of {name,value} entries.
-          const j = await r.json();
-          const headers = new Map();
-          let status = 0;
-          if (Array.isArray(j)) {
-            j.forEach((h) => {
-              if (!h || !h.name) return;
-              const name = h.name.toLowerCase();
-              if (name === 'status') { status = parseInt(h.value, 10) || 0; return; }
-              if (name.startsWith('http/')) {
-                const m = String(h.value || h.name).match(/\s(\d{3})\s/);
-                if (m) status = parseInt(m[1], 10);
-                return;
-              }
-              headers.set(name, String(h.value));
-            });
-          }
-          attempts.push({ proxy: 'codetabs.com', status, ms, ok: true, headerCount: headers.size });
-          return { ok: status >= 200 && status < 600, status, headers, via: 'codetabs.com', attempts };
-        }
-        if (key === 'corsproxy') {
-          // corsproxy passes upstream response headers through; raw fetch.
-          const u = `https://corsproxy.io/?${encodeURIComponent(url)}`;
-          const r = await fetchWithTimeout(u, { method: 'GET' }, 12000);
-          const ms = performance.now() - started;
-          const headers = new Map();
-          r.headers.forEach((v, k) => headers.set(k.toLowerCase(), v));
-          attempts.push({ proxy: 'corsproxy.io', status: r.status, ms, ok: r.ok, headerCount: headers.size });
-          return { ok: r.ok, status: r.status, headers, via: 'corsproxy.io', attempts };
-        }
+        const { status, headers, complete } = await fetchAndRead(HEADER_SOURCES[key].build(url), HEADER_SOURCES[key].read, 12000);
+        attempts.push({ proxy: label, status, headerCount: headers.size });
+        if (complete) return { ok: true, status, headers, via: label, attempts };
       } catch (e) {
-        attempts.push({ proxy: key, status: 0, ms: performance.now() - started, error: e?.message || String(e) });
-        continue;
+        attempts.push({ proxy: label, status: 0, error: failureText(e) });
       }
     }
     return { ok: false, status: 0, headers: new Map(), via: null, attempts };
   }
 
-  // ── HTML parsing ────────────────────────────────────────────
   function parseHtml(html) {
     const parser = new DOMParser();
     return parser.parseFromString(html, 'text/html');
@@ -995,10 +1008,10 @@
     // Robots & sitemap probes (best-effort). Skipped for crawl sub-pages
     // (probeRobots:false) since they share the origin's robots/sitemap and
     // we don't want to spend proxy budget re-probing it for every page.
+    const origin = new URL(url).origin;
     let robotsProbe = { ok: false }, sitemapFound = false;
     if (opts.probeRobots !== false) {
       onProgress({ phase: 'probe', msg: 'Probing robots.txt & sitemap' });
-      const origin = new URL(url).origin;
       robotsProbe = await probeHead(origin + '/robots.txt', proxyKey).catch(() => ({ ok: false }));
       if (robotsProbe.ok && /sitemap:/i.test(robotsProbe.text || '')) sitemapFound = true;
       if (!sitemapFound) {
@@ -1066,10 +1079,10 @@
 
     // AI / agentic readiness — peer signal, not blended into composite
     // (preserves history trend lines; bot allowlists flip too often to be
-    // a stable headline component). Skipped silently if the module isn't
-    // loaded so analyzer.js remains usable standalone.
+    // a stable headline component). Only the audited site's own report shows
+    // it, so competitors and crawled pages skip it (aiReadiness:false).
     let aiReadiness = null;
-    if (global.SERPSCOPE?.aiReadiness) {
+    if (opts.aiReadiness !== false && global.SERPSCOPE?.aiReadiness) {
       try {
         aiReadiness = await global.SERPSCOPE.aiReadiness.analyze({
           robotsText: robotsProbe.text || '',
@@ -1530,5 +1543,6 @@
     _fetchPage: fetchPage,
     _fetchHeaders: fetchHeaders,
     _classifyProxyFailure: classifyProxyFailure,
+    describeAttempt,
   };
 })(window);

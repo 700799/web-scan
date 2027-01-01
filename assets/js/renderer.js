@@ -60,7 +60,9 @@
     document.getElementById('hero-target').textContent = t.host;
     document.getElementById('hero-tagline').textContent = tagline(t);
     document.getElementById('kpi-score').textContent = t.composite;
-    document.getElementById('kpi-rank').textContent = `#${rank.position}`;
+    const ranked = rank.total > 1;
+    document.getElementById('kpi-rank').textContent = ranked ? `#${rank.position}` : '—';
+    document.getElementById('kpi-rank-of').textContent = ranked ? `of ${rank.total} sites` : 'no competitors compared';
     const critical = actions.filter((a) => a.priority === 'P0').length;
     const quick = actions.filter((a) => a.quickwin).length;
     document.getElementById('kpi-critical').textContent = critical;
